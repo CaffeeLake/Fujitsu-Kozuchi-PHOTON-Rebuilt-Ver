@@ -2,7 +2,8 @@
 
 本项目的独立重建实现获得了富士通人工智能研究所市川佑馬（Yuma Ichikawa）博士的公开许可，**仅限非商业且免费的使用**。
 
-PHOTON Rebuilt 是参考公开发表的 PHOTON 论文独立实现的项目。
+PHOTON Rebuilt 是参考公开发表的 PHOTON 论文独立实现的项目。  
+这是非官方实现，并非富士通的官方项目。
 
 [English](README.md) · [日本語](README.ja.md)
 
