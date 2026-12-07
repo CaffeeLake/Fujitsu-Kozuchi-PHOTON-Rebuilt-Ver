@@ -62,6 +62,15 @@ Xcode Command Line Tools、CMake 3.20以降、Python 3.11以降を用意しま�
 python build.py --llama-source ../llama.cpp
 ~~~
 
+Apple SiliconでMetalを使う場合は、CPU版とは別のワーカーをビルドし、既存の `.photon` モデルを開くときに指定します。
+
+~~~sh
+python build.py --llama-source ../llama.cpp --metal --output .build/photon-core-metal
+./shino-engine chat model.photon --worker .build/photon-core-metal --device gpu
+~~~
+
+既定のビルドと実行デバイスはCPUのままです。Metalが利用できても、すべてのGGUFと階層追加重みの組み合わせで動作するとは限りません。
+
 ## Windows x64での準備（CPU）
 
 Python 3.12と `py` ランチャー、Git、CMake 3.20以降、Visual Studio Build Toolsの「C++によるデスクトップ開発」をインストールします。PowerShellでリポジトリを取得し、Windows用のネイティブワーカーをビルドします。
