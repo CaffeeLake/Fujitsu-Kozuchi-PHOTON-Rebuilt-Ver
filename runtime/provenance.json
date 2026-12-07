@@ -1,0 +1,23 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "mmap_preload_sha256": "25a5a4d289a2b593ef9b172a10f4473861a4967d4848c69d6736589b49d7054e",
+  "linked_library_sha256": {
+    "libllama.so.1": "afa2b63ea37d9afcaf983d8f776c7b0723b9999044037af558fb31b392ebbdc0",
+    "libggml.so.1": "802f382b50222bf95c266c42b7137cc580bb0b505f5c80b45ead0382b88da710",
+    "libggml-base.so.1": "c96c29c13cae0cb67e332fc12cd6ed2f907e653c5eeee3e22a8f8081c537a47d",
+    "libggml-cpu.so.1": "b5404b6768682ab0f834dded8dc02d4a1ef955a1fe1c40612fe4240f1786d720",
+    "libggml-cuda.so.1": "87d9929c81a086008724753b416c927af28c263e08f2146cd49f64242ae76128",
+    "libcudart.so.13": "be114eaabb3f3251cf30b6e334be5e8c3cf1b12c0a11c17295a810dd83cc141a",
+    "libcublas.so.13": "e32f2831d32c829fa0f9a6c41840cf07e0f68aad2e2d40403f3e948441748dfb",
+    "libcublasLt.so.13": "cb7a4e22ef240163a003fb6f35becdbd44cd47c6f1234a86eecbc4bcf2d139da"
+  },
+  "source_sha256": {
+    "convert_unlock.cpp": "9de7d8d307d250d34428c92803787472c7922a5ef5338ecdae53bcd16e298a5c",
+    "hiergen_model.h": "1ed89b9b8c096d6d5a472e079febfef1206014d359043730f28e4e74503b5a6c",
+    "photon_mmap.c": "faae0bd95b2648f97308cd830773f79455c2016cdcfbd7beec85cf3ba124f48c",
+    "photon_retrofit.h": "e5d52141a930c07e03519354c2e36b91ab5671552e82943a3addbff837a73526",
+    "probe.cpp": "ea39e4c7ce9d6dbf99ba17118fc3879cc0b310ff7c375ac68bec9781ae82f5e8"
+  },
+  "worker_sha256": "42dfbb6bdf53c92b3dcd97075c02f095be67eab40d55e12c88ea7507537c9495",
+  "original_manifest_sha256": "73c9bd67d73b45ebf1f53e9093154e089a1fd0c99e069f2c347efb6a7bb08897"
+}

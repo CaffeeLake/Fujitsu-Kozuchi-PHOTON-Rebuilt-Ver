@@ -1,0 +1,23 @@
+{
+  "format": "inkling2-photon-hiergen-v5",
+  "source": {
+    "architecture": "inkling2_loop",
+    "bytes": 17629760704,
+    "embedding_offset": 504105152,
+    "embedding_rows": 201024,
+    "embedding_type": "q8_0",
+    "tensor_count": 744,
+    "width": 2304
+  },
+  "hierarchy": {
+    "source_sha256": "7899c36e69527e24400ddc9c615ca11ea83158e9790b58eeb891d5bfa7a6350c",
+    "training_steps": 112,
+    "chunk_size": 512,
+    "prefix_tokens": 16,
+    "prompt_tail_tokens": 128,
+    "tool_context_tokens": 768,
+    "active_turn_tokens": 384,
+    "retrieval_tokens": 32,
+    "weights_sha256": "0cb860cc83781acb16a184d7918c193dd3d8375479043ab338f00785b6bfcd9f"
+  }
+}

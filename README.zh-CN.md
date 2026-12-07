@@ -1,0 +1,142 @@
+# PHOTON Rebuilt
+
+本项目的独立重建实现获得了富士通人工智能研究所市川佑馬（Yuma Ichikawa）博士的公开许可，**仅限非商业且免费的使用**。
+
+PHOTON Rebuilt 是参考公开发表的 PHOTON 论文独立实现的项目。
+
+[English](README.md) · [日本語](README.ja.md)
+
+PHOTON Rebuilt 将兼容的 GGUF 文本模型转换为 `.photon` 模型包，以便通过 PHOTON HierGen 在本地运行。**Shino Engine** 是加载这些模型包的运行时。模型包包含原模型权重、层级附加权重和运行配置。原模型权重按原字节保存。
+
+## α1.0（试验版）
+
+这是试验版，不保证能够正常运行。
+
+目前已确认以下问题：
+
+- 转换器可能无法正确转换某些模型，导致转换后的模型回答质量下降。
+- 推理引擎的问题可能导致长文阅读理解的准确率下降。
+
+欢迎提交修复这些问题的 Pull Request。
+
+## Linux 环境准备（CPU）
+
+安装 Git、CMake 3.20 或更高版本、包含 `gcc` 和 `g++` 的 C/C++17 工具链，以及支持 `venv` 的 Python 3.11 或更高版本。克隆仓库后，使用同一版本的 llama.cpp 构建转换器和 Shino Engine 共用的原生程序。
+
+~~~sh
+git clone https://github.com/kiyo2010/PHOTON-Rebuilt.git
+cd PHOTON-Rebuilt
+python3 -m venv ../photon-venv
+. ../photon-venv/bin/activate
+python -m pip install numpy jinja2
+
+git clone https://github.com/ggml-org/llama.cpp.git ../llama.cpp
+git -C ../llama.cpp checkout 527b67126edabbaec810786ef4ffa98046f6e7b0
+python -m pip install ../llama.cpp/gguf-py
+cmake -S ../llama.cpp -B ../llama.cpp/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DGGML_CUDA=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF
+cmake --build ../llama.cpp/build --target llama --parallel
+python build.py --llama-source ../llama.cpp --llama-lib ../llama.cpp/build/bin
+
+./shino-engine --help
+./shino-engine chat --help
+~~~
+
+转换和对话使用同一个 CLI，均调用 `.build/photon-core`。如果使用其他兼容构建，请通过 `--llama-source` 和 `--llama-lib` 指定匹配的源码和共享库。如果已有包含编译后共享库的兼容 Shino Engine，可运行 `python build.py --engine /path/to/ShinoEngine`。
+
+Linux CPU 版可使用公开的 llama.cpp 源码构建。Inkling 专用 CUDA 程序所需的依赖和获取条件请参阅 [CUDA 运行时安装说明](runtime/#install-and-run)。
+
+## Windows x64 环境准备（CPU）
+
+安装带有 `py` 启动器的 Python 3.12、Git、CMake 3.20 或更高版本，以及 Visual Studio Build Tools 中的“使用 C++ 的桌面开发”工作负载。在 PowerShell 中克隆仓库并构建 Windows 原生程序。
+
+~~~powershell
+git clone https://github.com/kiyo2010/PHOTON-Rebuilt.git
+Set-Location PHOTON-Rebuilt
+py -3.12 -m pip install numpy jinja2
+git clone https://github.com/ggml-org/llama.cpp.git ..\llama.cpp
+git -C ..\llama.cpp checkout 527b67126edabbaec810786ef4ffa98046f6e7b0
+py -3.12 -m pip install ..\llama.cpp\gguf-py
+py -3.12 .\build.py --llama-source ..\llama.cpp
+~~~
+
+运行转换器，在 `GGUF>` 提示后输入文件路径。若输入为 `model.gguf` 并使用默认输出路径，可用第二条命令打开转换结果。
+
+~~~powershell
+py -3.12 .\shino-engine
+py -3.12 .\shino-engine chat .\.photon\model.photon --device cpu
+~~~
+
+在 Windows 上执行下方的 Linux 示例时，请将 `./shino-engine` 替换为 `py -3.12 .\shino-engine`。
+
+仅使用 PyTorch 校准后端时才需要安装 PyTorch 和 Transformers。原生校准及预先转换的模型包仅需上述基础依赖。
+
+## 选择 GGUF 并转换为 `.photon`
+
+1. 在终端运行 `./shino-engine`。
+2. 出现 `GGUF>` 提示后，输入要转换的 GGUF 文件路径并按 Enter。路径中有空格时，也可以在提示符后直接输入，无需加引号。
+3. 转换完成后会显示保存位置。输入文件为 `model.gguf` 时，默认保存为 `.photon/model.photon`。
+
+也可以直接指定输入路径和输出文件。
+
+~~~sh
+./shino-engine "/path/to/model.gguf" --output model.photon
+~~~
+
+若层级权重存放在其他位置，可用 `--sidecar` 指定。
+
+~~~sh
+./shino-engine "/path/to/model.gguf" --sidecar "/path/to/hierarchy.gguf" --output model.photon
+~~~
+
+转换分片 GGUF 时，请将所有分片放在同一目录，然后选择任意一个分片。转换器会在不重新量化张量的情况下合并分片。转换过程中需要为合并后的 GGUF 预留临时磁盘空间。
+
+转换器检查模型的原生 token 和连续潜在向量输入路径。对于依赖 token ID 的分层输入，层级使用后端的连续潜在向量路径，原文和生成使用原生 token ID。转换器使用 SHA-256 验证层级权重。若找不到匹配的权重，会通过 PyTorch 或原生后端校准层级权重，原模型权重保持固定。`--calibration-backend auto` 自动选择后端。使用启用了 CUDA 的构建时，`--calibration-device cuda` 可在 GPU 上校准。转换在保存文件后结束。
+
+## 启动引擎
+
+将生成的文件传给 `chat`。已有的 `.photon` 文件也可用相同方式启动。
+
+~~~sh
+./shino-engine chat .photon/model.photon
+~~~
+
+启动后，在 `You>` 输入消息并按 Enter，回复会在 `Shino Engine>` 后流式显示。默认使用 CPU。使用兼容的 CUDA 构建时，可按如下方式启用 GPU。
+
+~~~sh
+./shino-engine chat .photon/model.photon --device cuda
+~~~
+
+首次启动会验证权重，并默认解包到 `.photon/bundles`。请预留一份权重所需的额外磁盘空间。用 `--bundle-cache` 修改缓存位置。
+
+## 命令
+
+| 命令或选项 | 用途 |
+| --- | --- |
+| `./shino-engine --help` | 查看转换选项 |
+| `./shino-engine chat --help` | 查看启动选项 |
+| `--output model.photon` | 指定转换后的文件名 |
+| `--output-dir ./models` | 指定转换输出目录 |
+| `--sidecar hierarchy.gguf` | 指定转换使用的层级权重 |
+| `chat ... --prompt "你好" --max-tokens 128` | 生成一次回复后退出 |
+| `chat ... --device cpu` / `--device cuda` | 选择推理设备 |
+| `chat ... --threads 4 --context 8192` | 设置 CPU 线程数和上下文长度上限 |
+| `chat ... --bundle-cache ./cache` | 指定解包缓存位置 |
+| `python3 converter.py inspect model.gguf` | 查看 GGUF 架构和张量元数据 |
+| `/clear` | 清除当前对话历史 |
+| `/exit` / `/quit` | 退出对话 |
+
+[PHOTON 文件格式](PHOTON-FORMAT.md) · [面向 JSON Lines 应用的 CUDA 运行时](runtime/)
+
+## 下载 PHOTON 模型（示例）
+
+[Kiyo1130/Inkling2-mini-unlock-PHOTON](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON)
+
+[下载 .photon 示例模型](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON/resolve/2ec9eafd5b874f24dae53cf8dd03f610219ac406/Inkling2-mini-unlock-PHOTON.photon?download=true) · [SHA-256 校验和](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON/resolve/2ec9eafd5b874f24dae53cf8dd03f610219ac406/SHA256SUMS)
+
+下载无需登录 Hugging Face。运行此示例需要单独获取与 Inkling 兼容的 Shino Engine 后端。
+
+## 许可证
+
+[PHOTON Rebuilt Noncommercial No-Fee License](LICENSE) 适用于本项目的原创实现。非商业且免费的使用没有期限或规模限制。PHOTON 原始研究、llama.cpp 和模型权重适用各自的条款。
+
+[富士通的 PHOTON 论文介绍](https://global.fujitsu/ja-jp/technology/research/article/topics/202606-photon-architecture) · [PHOTON 原始论文（ACL 2026）](https://aclanthology.org/2026.acl-long.1778/)

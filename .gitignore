@@ -1,0 +1,9 @@
+.deps/
+.venv/
+.photon/
+*.photon
+*.gguf
+.build/
+/runtime/build/
+__pycache__/
+photon-worker

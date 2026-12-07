@@ -1,0 +1,65 @@
+"""Build the Shino Engine worker with a compatible llama.cpp checkout."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+
+ROOT = Path(__file__).resolve().parent
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    layout=parser.add_mutually_exclusive_group()
+    layout.add_argument("--llama-source",type=Path,help="llama.cpp checkout directory")
+    layout.add_argument("--engine",type=Path,help="ShinoEngine directory")
+    parser.add_argument("--llama-lib",type=Path,help="Directory containing the llama.cpp shared libraries")
+    parser.add_argument("--cuda-lib",type=Path,help="Optional CUDA library directory")
+    native_name="photon-core.exe" if os.name=="nt" else "photon-core"
+    parser.add_argument("--output",type=Path,default=ROOT/".build"/native_name)
+    args=parser.parse_args()
+    if args.llama_source is not None:
+        headers=args.llama_source.resolve()
+        library=args.llama_lib or headers/"build/bin"
+        cuda=args.cuda_lib
+    else:
+        engine=(args.engine or Path.home()/"ShinoEngine").resolve()
+        headers=engine/"src/llama.cpp"
+        library=args.llama_lib or engine/"bin-unlock-parallel"
+        cuda=args.cuda_lib or engine/"cuda/lib"
+    library=library.resolve()
+    cuda=cuda.resolve() if cuda is not None else None
+    binary=args.output.resolve()
+    binary.parent.mkdir(parents=True,exist_ok=True)
+    if os.name=="nt":
+        if args.llama_lib is not None or args.cuda_lib is not None:
+            parser.error("the Windows build uses the llama.cpp source via CMake")
+        if binary.suffix.lower()!=".exe":
+            parser.error("Windows output must be an .exe file")
+        build_dir=ROOT/".build/windows"
+        subprocess.run([
+            "cmake","-S",str(ROOT),"-B",str(build_dir),"-A","x64",
+            "-DCMAKE_BUILD_TYPE=Release","-DBUILD_SHARED_LIBS=OFF","-DGGML_CUDA=OFF",
+            f"-DSHINO_LLAMA_SOURCE={headers}",f"-DSHINO_WORKER_DIR={binary.parent}",
+            f"-DSHINO_WORKER_NAME={binary.stem}",
+        ],check=True)
+        subprocess.run(["cmake","--build",str(build_dir),"--config","Release",
+                        "--target","photon-core","--parallel"],check=True)
+        return
+    if not (headers/"include/llama.h").is_file() or not (library/"libllama.so").is_file():
+        parser.error("specify the matching llama.cpp checkout and shared build with --llama-source and --llama-lib")
+    search_paths=[library]
+    cuda_runtime=[]
+    if cuda is not None and all((cuda/f"lib{name}.so").exists() for name in ("cudart","cublas","cublasLt")):
+        search_paths.append(cuda)
+        cuda_runtime=["-Wl,--no-as-needed","-L",str(cuda),"-lcudart","-lcublas","-lcublasLt","-Wl,--as-needed"]
+    search_path=":".join(map(str,search_paths))
+    subprocess.run(["g++","-std=c++17","-O2","-I",str(headers/"include"),
+                    "-I",str(headers/"ggml/include"),"-I",str(headers/"vendor"),
+                    str(ROOT/"src/convert_unlock.cpp"),"-L",str(library),
+                    "-Wl,--disable-new-dtags",f"-Wl,-rpath,{search_path}",f"-Wl,-rpath-link,{search_path}",
+                    "-lllama","-lggml","-lggml-base",*cuda_runtime,
+                    "-o",str(binary)],check=True)
+
+
+if __name__=="__main__":
+    main()
