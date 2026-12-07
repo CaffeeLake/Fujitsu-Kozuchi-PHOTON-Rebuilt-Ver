@@ -16,6 +16,15 @@ public:
                     "invalid PHOTON integer metadata");
             return gguf_get_val_u32(header.get(), key);
         };
+        const auto optional_uint_value = [&](const char * name, uint32_t fallback) {
+            const auto key = gguf_find_key(header.get(), name);
+            if (key < 0) {
+                return fallback;
+            }
+            require(gguf_get_kv_type(header.get(), key) == GGUF_TYPE_UINT32,
+                    "invalid PHOTON integer metadata");
+            return gguf_get_val_u32(header.get(), key);
+        };
         const auto string_value = [&](const char * name) {
             const auto key = gguf_find_key(header.get(), name);
             require(key >= 0 && gguf_get_kv_type(header.get(), key) == GGUF_TYPE_STRING,
@@ -69,6 +78,18 @@ public:
         converter_bias = read("photon.converter_bias", width, prefix);
         if (gguf_find_tensor(header.get(), "photon.salience") >= 0) {
             salience = read("photon.salience", width);
+        }
+        mtp_steps = static_cast<int>(optional_uint_value("photon.mtp_steps", 0));
+        mtp_rank = static_cast<int>(optional_uint_value("photon.mtp_rank", static_cast<uint32_t>(rank)));
+        require(mtp_steps >= 0 && mtp_steps <= 4, "invalid learned PHOTON MTP step count");
+        if (description.contains("mtp_steps")) {
+            require(description.at("mtp_steps") == mtp_steps,
+                    "learned PHOTON MTP metadata does not match the manifest");
+        }
+        if (mtp_steps > 0) {
+            require(mtp_rank >= 1 && mtp_rank <= 256, "invalid learned PHOTON MTP rank");
+            mtp_down = read("photon.mtp_down", 2 * width, mtp_rank);
+            mtp_up = read("photon.mtp_up", mtp_rank, mtp_steps * width);
         }
         scale = read("photon.embedding_rms", 1).front();
         require(scale > 0 &&
@@ -129,14 +150,52 @@ public:
         return rows;
     }
 
+    bool has_mtp() const {
+        return mtp_steps > 0;
+    }
+
+    std::vector<float> predict_mtp(const std::vector<float> & hidden,
+                                   const std::vector<float> & token_emb,
+                                   int steps) const {
+        require(steps > 0 && steps <= mtp_steps, "invalid MTP draft step count");
+        require(static_cast<int>(hidden.size()) == width &&
+                    static_cast<int>(token_emb.size()) == width,
+                "invalid MTP input state width");
+        const float hidden_rms = std::max(rms(hidden), 1.0e-6f);
+        const float emb_rms = std::max(rms(token_emb), 1.0e-6f);
+        std::vector<float> input(static_cast<size_t>(2) * width);
+        for (int i = 0; i < width; ++i) {
+            input[i] = hidden[i] / hidden_rms;
+            input[width + i] = token_emb[i] / emb_rms;
+        }
+        auto latent = multiply(mtp_down, input);
+        for (float & value : latent) {
+            value = silu(value);
+        }
+        std::vector<float> states(static_cast<size_t>(steps) * width);
+        for (int row = 0; row < steps * width; ++row) {
+            states[row] = hidden_rms * std::inner_product(
+                latent.begin(), latent.end(),
+                mtp_up.begin() + static_cast<size_t>(row) * mtp_rank, 0.0f);
+        }
+        return states;
+    }
+
     int chunk = 0;
     int prefix = 0;
     int prompt_tail = 0;
     int retrieval_tokens = 0;
     int tool_context_tokens = 0;
     int active_turn_tokens = 0;
+    int mtp_steps = 0;
+    int mtp_rank = 0;
 
 private:
+    static float silu(float x) {
+        return x >= 0.0f ? x / (1.0f + std::exp(-x))
+                         : (x * std::exp(x)) / (1.0f + std::exp(x));
+    }
+
     static std::vector<float> multiply(const std::vector<float> & matrix, const std::vector<float> & input) {
         std::vector<float> output(matrix.size() / input.size());
         for (size_t i = 0; i < output.size(); ++i) {
@@ -159,6 +218,7 @@ private:
     float scale = 0.0f;
     std::vector<float> chunk_weights, chunk_down, chunk_up, salience;
     std::vector<float> converter_down, converter_up, converter_gate, converter_bias;
+    std::vector<float> mtp_down, mtp_up;
 };
 
 // Tool schemas belong to the control plane. When explicitly enabled, keep
@@ -399,11 +459,96 @@ static PhotonTurnState photon_turn_state(const llama_vocab * vocab, const std::v
     return result;
 }
 
+static std::vector<double> softmax_top_p(const std::vector<float> & logits, float temperature, float top_p) {
+    require(!logits.empty() && temperature > 0.0f && top_p > 0.0f && top_p <= 1.0f,
+            "invalid stochastic sampling distribution parameters");
+    const float peak = *std::max_element(logits.begin(), logits.end());
+    require(std::isfinite(peak), "model returned a non-finite logit");
+    const double inv_temp = 1.0 / static_cast<double>(temperature);
+    std::vector<double> probs(logits.size(), 0.0);
+    double sum = 0.0;
+    for (size_t i = 0; i < logits.size(); ++i) {
+        if (std::isfinite(logits[i])) {
+            const double weight = std::exp((static_cast<double>(logits[i]) - peak) * inv_temp);
+            probs[i] = weight;
+            sum += weight;
+        }
+    }
+    require(std::isfinite(sum) && sum > 0.0, "invalid softmax normalizer");
+    const double inv_sum = 1.0 / sum;
+    for (double & p : probs) {
+        p *= inv_sum;
+    }
+    if (top_p < 1.0f) {
+        std::vector<size_t> order(probs.size());
+        std::iota(order.begin(), order.end(), 0);
+        std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+            return probs[a] > probs[b];
+        });
+        double kept_sum = 0.0;
+        size_t cutoff = 0;
+        for (; cutoff < order.size(); ++cutoff) {
+            kept_sum += probs[order[cutoff]];
+            if (kept_sum >= static_cast<double>(top_p)) {
+                ++cutoff;
+                break;
+            }
+        }
+        for (size_t i = cutoff; i < order.size(); ++i) {
+            probs[order[i]] = 0.0;
+        }
+        const double inv_kept = 1.0 / kept_sum;
+        for (size_t i = 0; i < cutoff; ++i) {
+            probs[order[i]] *= inv_kept;
+        }
+    }
+    return probs;
+}
+
+static llama_token sample_categorical(const std::vector<double> & probs, std::mt19937_64 & rng) {
+    const double u = std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+    double cumulative = 0.0;
+    llama_token fallback = 0;
+    for (size_t i = 0; i < probs.size(); ++i) {
+        if (probs[i] > 0.0) {
+            fallback = static_cast<llama_token>(i);
+            cumulative += probs[i];
+            if (u < cumulative) {
+                return fallback;
+            }
+        }
+    }
+    return fallback;
+}
+
+static llama_token sample_residual(const std::vector<double> & target,
+                                   const std::vector<double> & draft,
+                                   std::mt19937_64 & rng) {
+    std::vector<double> residual(target.size(), 0.0);
+    double sum = 0.0;
+    for (size_t i = 0; i < target.size(); ++i) {
+        const double diff = target[i] - draft[i];
+        if (diff > 0.0) {
+            residual[i] = diff;
+            sum += diff;
+        }
+    }
+    if (!(sum > 0.0)) {
+        return sample_categorical(target, rng);
+    }
+    const double inv_sum = 1.0 / sum;
+    for (double & p : residual) {
+        p *= inv_sum;
+    }
+    return sample_categorical(residual, rng);
+}
+
 static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama_model * model,
                     const std::vector<llama_token> & prompt, int budget, int threads,
                     llama_sampler * sampler, const TextBoundary & boundary,
                     const TokenObserver & observe, ResponseStarts starts,
-                    const std::vector<llama_token> * teacher = nullptr) {
+                    const std::vector<llama_token> * teacher = nullptr,
+                    SamplingParams sampling = {}) {
     using Clock = std::chrono::steady_clock;
     const auto started = Clock::now();
     const int chunk = hierarchy.chunk;
@@ -428,7 +573,10 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
                              + hierarchy.tool_context_tokens + hierarchy.active_turn_tokens;
     const int bound = std::max(legacy_bound, chunk + rolling_tail + hierarchy.prefix +
                                           rolling_tail + 4 * hierarchy.retrieval_tokens);
-    Session local(model, bound, threads, false, 1);
+    const bool use_mtp = hierarchy.has_mtp() && !teacher && (sampler == nullptr || sampling.temperature > 0.0f);
+    Session local(model, bound, threads, use_mtp,
+                  use_mtp ? static_cast<uint32_t>(hierarchy.mtp_steps + 1) : 1,
+                  use_mtp ? hierarchy.mtp_steps : 0);
     const auto before_prefill = Clock::now();
     ResponsePrefix response(std::move(starts));
     PromptRecall recall(vocab, prompt, tools.empty() ? hierarchy.retrieval_tokens : 0);
@@ -440,7 +588,7 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
         if (!tools.empty()) {
             local.append(tools.data(), tools.size());
         }
-        local.prefill_latents(hierarchy.condition(coarse.hidden()), true, false);
+        local.prefill_latents(hierarchy.condition(coarse.hidden()), true, use_mtp);
         if (!turn.prefix.empty()) {
             local.append(turn.prefix.data(), turn.prefix.size());
         }
@@ -483,49 +631,227 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
     bool stopped = false;
     double teacher_nll = 0;
     int local_peak = local.position;
+    int mtp_drafted = 0;
+    int mtp_accepted = 0;
+    int mtp_verify_batches = 0;
     auto sampled_first = started, sampled_last = started;
-    for (int i = 0; i < budget; ++i) {
-        const auto vocabulary = llama_vocab_n_tokens(vocab);
-        llama_token token;
-        if (teacher) {
-            token = teacher->at(i);
-            const auto logits = local.logits(vocabulary);
-            require(token >= 0 && token < vocabulary, "invalid teacher token");
-            const double peak = *std::max_element(logits.begin(), logits.end());
-            const double mass = std::accumulate(logits.begin(), logits.end(), 0.0,
-                [peak](double sum, float logit) { return sum + std::exp(double(logit) - peak); });
-            teacher_nll += peak + std::log(mass) - logits[token];
-        } else {
-            token = response.sample(local, sampler, vocabulary);
-        }
-        sampled_last = Clock::now();
-        if (!i) {
-            sampled_first = sampled_last;
-        }
-        tokens.push_back(token);
-        if (!teacher && (boundary.ends(vocab, token, in_text) || (observe && !observe(tokens)))) {
-            stopped = true;
-            break;
-        }
-        if (i + 1 == budget) {
-            break;
-        }
-        current.push_back(token);
-        const bool first_transition = coarse.position == 0;
-        const int threshold = chunk + (first_transition ? 0 : rolling_tail);
-        if (static_cast<int>(current.size()) == threshold) {
-            const int consumed = first_transition ? chunk - transition_tail : chunk;
-            coarse.step(hierarchy.summarize(weights, current.data(), consumed));
-            current.erase(current.begin(), current.begin() + consumed);
-            archived = std::min(length, archived + consumed);
-            apply_parent(true);
-            if (!current.empty()) {
-                local.append(current.data(), static_cast<int>(current.size()));
+    if (!use_mtp) {
+        for (int i = 0; i < budget; ++i) {
+            const auto vocabulary = llama_vocab_n_tokens(vocab);
+            llama_token token;
+            if (teacher) {
+                token = teacher->at(i);
+                const auto logits = local.logits(vocabulary);
+                require(token >= 0 && token < vocabulary, "invalid teacher token");
+                const double peak = *std::max_element(logits.begin(), logits.end());
+                const double mass = std::accumulate(logits.begin(), logits.end(), 0.0,
+                    [peak](double sum, float logit) { return sum + std::exp(double(logit) - peak); });
+                teacher_nll += peak + std::log(mass) - logits[token];
+            } else {
+                token = response.sample(local, sampler, vocabulary);
             }
-        } else {
-            local.step(token);
+            sampled_last = Clock::now();
+            if (!i) {
+                sampled_first = sampled_last;
+            }
+            tokens.push_back(token);
+            if (!teacher && (boundary.ends(vocab, token, in_text) || (observe && !observe(tokens)))) {
+                stopped = true;
+                break;
+            }
+            if (i + 1 == budget) {
+                break;
+            }
+            current.push_back(token);
+            const bool first_transition = coarse.position == 0;
+            const int threshold = chunk + (first_transition ? 0 : rolling_tail);
+            if (static_cast<int>(current.size()) == threshold) {
+                const int consumed = first_transition ? chunk - transition_tail : chunk;
+                coarse.step(hierarchy.summarize(weights, current.data(), consumed));
+                current.erase(current.begin(), current.begin() + consumed);
+                archived = std::min(length, archived + consumed);
+                apply_parent(true);
+                if (!current.empty()) {
+                    local.append(current.data(), static_cast<int>(current.size()));
+                }
+            } else {
+                local.step(token);
+            }
+            local_peak = std::max(local_peak, static_cast<int>(local.position));
         }
-        local_peak = std::max(local_peak, static_cast<int>(local.position));
+    } else {
+        const int vocabulary = llama_vocab_n_tokens(vocab);
+        const bool stochastic = sampling.temperature > 0.0f;
+        std::mt19937_64 rng(sampling.seed);
+        bool has_rolled_over = false;
+        const auto sample_next = [&]() -> llama_token {
+            if (response.active()) {
+                return response.sample(local, sampler, vocabulary);
+            }
+            if (stochastic) {
+                const auto p = softmax_top_p(local.logits(vocabulary), sampling.temperature, sampling.top_p);
+                return sample_categorical(p, rng);
+            }
+            return local.sample(nullptr, vocabulary, {});
+        };
+        const auto greedy_argmax = [](const std::vector<float> & row) -> llama_token {
+            const auto best = std::max_element(row.begin(), row.end());
+            require(std::isfinite(*best), "model returned a non-finite logit");
+            return static_cast<llama_token>(best - row.begin());
+        };
+
+        llama_token token = sample_next();
+        std::vector<float> pending_hidden = local.hidden();
+        sampled_first = sampled_last = Clock::now();
+        tokens.push_back(token);
+        if (boundary.ends(vocab, token, in_text) || (observe && !observe(tokens))) {
+            stopped = true;
+        }
+        while (!stopped && static_cast<int>(tokens.size()) < budget) {
+            current.push_back(token);
+            const bool first_transition = coarse.position == 0;
+            const int threshold = chunk + (first_transition ? 0 : rolling_tail);
+            if (static_cast<int>(current.size()) == threshold) {
+                const int consumed = first_transition ? chunk - transition_tail : chunk;
+                coarse.step(hierarchy.summarize(weights, current.data(), consumed));
+                current.erase(current.begin(), current.begin() + consumed);
+                archived = std::min(length, archived + consumed);
+                has_rolled_over = true;
+                apply_parent(true);
+                if (!current.empty()) {
+                    local.append(current.data(), static_cast<int>(current.size()));
+                }
+                local_peak = std::max(local_peak, static_cast<int>(local.position));
+                token = sample_next();
+                pending_hidden = local.hidden();
+                sampled_last = Clock::now();
+                tokens.push_back(token);
+                if (boundary.ends(vocab, token, in_text) || (observe && !observe(tokens))) {
+                    stopped = true;
+                }
+                continue;
+            }
+            const int remaining_budget = budget - static_cast<int>(tokens.size());
+            const int room_before_rollover = threshold - 1 - static_cast<int>(current.size());
+            const int room_in_bound = bound - static_cast<int>(local.position) - 1;
+            const int k = response.active()
+                ? 0
+                : std::min({hierarchy.mtp_steps, remaining_budget - 1, room_before_rollover, room_in_bound});
+            if (k <= 0) {
+                local.step(token);
+                local_peak = std::max(local_peak, static_cast<int>(local.position));
+                token = sample_next();
+                pending_hidden = local.hidden();
+                sampled_last = Clock::now();
+                tokens.push_back(token);
+                if (boundary.ends(vocab, token, in_text) || (observe && !observe(tokens))) {
+                    stopped = true;
+                }
+                continue;
+            }
+
+            const auto draft_hiddens = hierarchy.predict_mtp(
+                pending_hidden, weights.normalized_embedding(token), k);
+            const auto draft_logits = weights.project_logits(draft_hiddens, k, vocabulary, threads);
+            std::vector<llama_token> verify_tokens;
+            verify_tokens.reserve(static_cast<size_t>(k) + 1);
+            verify_tokens.push_back(token);
+            std::vector<std::vector<double>> draft_probs;
+            if (stochastic) {
+                draft_probs.reserve(k);
+            }
+            for (int j = 0; j < k; ++j) {
+                if (stochastic) {
+                    auto q = softmax_top_p(draft_logits[j], sampling.temperature, sampling.top_p);
+                    verify_tokens.push_back(sample_categorical(q, rng));
+                    draft_probs.push_back(std::move(q));
+                } else {
+                    verify_tokens.push_back(greedy_argmax(draft_logits[j]));
+                }
+            }
+
+            const llama_pos pos_before = local.position;
+            const auto target_logits = local.verify_batch(verify_tokens.data(), k + 1, vocabulary);
+            local_peak = std::max(local_peak, static_cast<int>(local.position));
+            ++mtp_verify_batches;
+            mtp_drafted += k;
+
+            int accepted = 0;
+            bool rejected = false;
+            llama_token next_token = LLAMA_TOKEN_NULL;
+            int next_hidden_index = k;
+            for (int j = 0; j < k; ++j) {
+                const llama_token draft_tok = verify_tokens[j + 1];
+                llama_token verified_tok = LLAMA_TOKEN_NULL;
+                bool match = false;
+                if (stochastic) {
+                    const auto p = softmax_top_p(target_logits[j], sampling.temperature, sampling.top_p);
+                    const auto & q = draft_probs[j];
+                    const double u = std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+                    if (q[draft_tok] > 0.0 && u * q[draft_tok] <= p[draft_tok]) {
+                        verified_tok = draft_tok;
+                        match = true;
+                    } else {
+                        verified_tok = sample_residual(p, q, rng);
+                        match = false;
+                    }
+                } else {
+                    verified_tok = greedy_argmax(target_logits[j]);
+                    match = (verified_tok == draft_tok);
+                }
+                sampled_last = Clock::now();
+                tokens.push_back(verified_tok);
+                if (match) {
+                    ++accepted;
+                    ++mtp_accepted;
+                }
+                if (boundary.ends(vocab, verified_tok, in_text) || (observe && !observe(tokens))) {
+                    stopped = true;
+                    break;
+                }
+                if (match) {
+                    current.push_back(verified_tok);
+                } else {
+                    rejected = true;
+                    next_token = verified_tok;
+                    next_hidden_index = j;
+                    break;
+                }
+            }
+            if (stopped) {
+                break;
+            }
+            if (rejected) {
+                pending_hidden = local.hidden(next_hidden_index);
+                const llama_pos keep_pos = pos_before + accepted + 1;
+                if (!local.truncate(keep_pos)) {
+                    if (coarse.position > 0) {
+                        apply_parent(has_rolled_over);
+                    } else {
+                        local.reset();
+                    }
+                    if (!current.empty()) {
+                        local.append(current.data(), static_cast<int>(current.size()));
+                    }
+                }
+                token = next_token;
+            } else {
+                if (stochastic) {
+                    const auto p = softmax_top_p(target_logits[k], sampling.temperature, sampling.top_p);
+                    next_token = sample_categorical(p, rng);
+                } else {
+                    next_token = greedy_argmax(target_logits[k]);
+                }
+                sampled_last = Clock::now();
+                tokens.push_back(next_token);
+                if (boundary.ends(vocab, next_token, in_text) || (observe && !observe(tokens))) {
+                    stopped = true;
+                    break;
+                }
+                pending_hidden = local.hidden(k);
+                token = next_token;
+            }
+        }
     }
     require(local_peak <= bound, "PHOTON local span exceeded its configured bound");
     json result = {{"mode", "hiergen"}, {"tokens", tokens}, {"text", detokenize(vocab, tokens)},
@@ -537,6 +863,11 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
             {"global_positions", coarse.position}, {"max_local_positions", local_peak},
             {"copied_archive_tokens", copied}, {"tool_context_tokens", tools.size()},
             {"active_turn_tokens", turn.prefix.size()}};
+    if (use_mtp) {
+        result["mtp_drafted"] = mtp_drafted;
+        result["mtp_accepted"] = mtp_accepted;
+        result["mtp_verify_batches"] = mtp_verify_batches;
+    }
     if (teacher) result["teacher_nll"] = teacher_nll;
     return result;
 }

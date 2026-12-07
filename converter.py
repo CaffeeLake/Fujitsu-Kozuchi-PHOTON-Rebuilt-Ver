@@ -123,10 +123,18 @@ def metadata(weights):
             raise ValueError(f"invalid unsigned integer metadata for photon.{name}")
         else:
             info[name]=int(field.contents())
+    for name in ("mtp_steps","mtp_rank"):
+        field=reader.get_field("photon."+name)
+        if field is None:
+            info[name]=0 if name=="mtp_steps" else info["rank"]
+        elif field.types!=[GGUFValueType.UINT32]:
+            raise ValueError(f"invalid unsigned integer metadata for photon.{name}")
+        else:
+            info[name]=int(field.contents())
     return reader,info
 
 
-def find_sidecar(source,explicit,directories):
+def find_sidecar(source,explicit,directories,required_mtp_steps=0):
     if explicit is not None:
         return explicit.resolve()
     matched=[]
@@ -136,7 +144,7 @@ def find_sidecar(source,explicit,directories):
                 _,info=metadata(path)
             except (ValueError,OSError,TypeError,OverflowError):
                 continue
-            if info["source_sha256"]==source:
+            if info["source_sha256"]==source and info["mtp_steps"]==required_mtp_steps:
                 matched.append((info["training_steps"],path.resolve()))
     if not matched:
         return None
@@ -149,8 +157,10 @@ def find_sidecar(source,explicit,directories):
 
 def validate_weights(reader,info,width):
     chunk,prefix,rank,tail=(info[k] for k in ("chunk_size","prefix_tokens","rank","prompt_tail_tokens"))
+    mtp_steps,mtp_rank=info.get("mtp_steps",0),info.get("mtp_rank",rank)
     if not (4<=chunk<=2048 and chunk%4==0 and 2<=prefix<=32 and 1<=rank<=256
-            and 0<=tail<chunk and info["training_steps"]>0):
+            and 0<=tail<chunk and info["training_steps"]>0
+            and 0<=mtp_steps<=4 and (mtp_steps==0 or 1<=mtp_rank<=256)):
         raise ValueError("unsupported HierGen training dimensions")
     shapes={
         "chunk_weights":(chunk,), "chunk_down":(width*4,rank), "chunk_up":(rank,width),
@@ -160,6 +170,9 @@ def validate_weights(reader,info,width):
     tensors={t.name:t for t in reader.tensors}
     if "photon.salience" in tensors:
         shapes["salience"]=(width,)
+    if mtp_steps>0:
+        shapes["mtp_down"]=(2*width,mtp_rank)
+        shapes["mtp_up"]=(mtp_rank,mtp_steps*width)
     for name,shape in shapes.items():
         tensor=tensors.get("photon."+name)
         if tensor is None or tuple(tensor.shape) != shape or tensor.tensor_type != GGMLQuantizationType.F32:
@@ -197,7 +210,7 @@ def convert(args):
 def convert_source(args,source_path,layout):
     from bundle import pack
     source_hash=digest(source_path)
-    sidecar=find_sidecar(source_hash,args.sidecar,args.sidecar_dir)
+    sidecar=find_sidecar(source_hash,args.sidecar,args.sidecar_dir,getattr(args,"mtp_steps",0))
     check=subprocess.run([str(args.worker.resolve()),"check-portable",str(source_path)],
                          encoding="utf-8",capture_output=True,check=False,timeout=240,
                          env=dict(os.environ,CUDA_VISIBLE_DEVICES=""))
@@ -218,6 +231,9 @@ def convert_source(args,source_path,layout):
             calibration=calibrate(args,source_path,source_hash,sidecar,parity)
         reader,info=metadata(sidecar)
         try:
+            requested_mtp_steps=getattr(args,"mtp_steps",0)
+            if requested_mtp_steps and info["mtp_steps"]!=requested_mtp_steps:
+                raise ValueError("sidecar MTP steps do not match --mtp-steps")
             if info["source_sha256"] != source_hash:
                 raise ValueError("trained PHOTON weights do not match the source GGUF SHA-256")
             validate_weights(reader,info,layout["embedding_shape"][0])
@@ -226,7 +242,7 @@ def convert_source(args,source_path,layout):
         finally:
             del reader  # Windows cannot remove a calibration file while it is mapped.
         retrieval=args.retrieval_tokens if args.retrieval_tokens is not None else 0 if calibration else 32
-        hierarchy={k:v for k,v in info.items() if k!="rank"}
+        hierarchy={k:v for k,v in info.items() if k not in ("rank","mtp_rank") and (k!="mtp_steps" or v>0)}
         hierarchy.update(weights=str(sidecar),retrieval_tokens=retrieval,
                          tool_context_tokens=768 if inkling_profile else 0,
                          active_turn_tokens=384 if inkling_profile else 0,
@@ -239,7 +255,10 @@ def convert_source(args,source_path,layout):
 
 def calibrate(args,source,source_hash,sidecar,parity):
     from calibration_data import TorchBackendUnavailable
+    mtp_steps=getattr(args,"mtp_steps",0)
     token_conditioned=parity.get("embedding_interface")=="token-conditioned"
+    if mtp_steps>0 and (token_conditioned or args.calibration_backend=="native"):
+        raise ValueError("--mtp-steps requires the torch calibration backend")
     if token_conditioned and args.calibration_backend=="torch":
         raise ValueError("this model requires native calibration for its token-conditioned inputs")
     if not token_conditioned and args.calibration_backend!="native":
@@ -247,7 +266,7 @@ def calibrate(args,source,source_hash,sidecar,parity):
             from calibrate import train
             return train(args,source,source_hash,sidecar)
         except (ImportError,TorchBackendUnavailable):
-            if args.calibration_backend=="torch":
+            if args.calibration_backend=="torch" or mtp_steps>0:
                 raise
     from calibrate_native import train
     return train(args,source,source_hash,sidecar)
@@ -337,7 +356,7 @@ def main():
     make=commands.add_parser("convert",help="Convert a GGUF into a single .photon file")
     make.add_argument("gguf",type=Path)
     make.add_argument("output",type=Path)
-    make.add_argument("--sidecar",type=Path)
+    make.add_argument("--sidecar",type=Path,help="Explicit hierarchy weights; selecting an MTP sidecar opts in to MTP")
     make.add_argument("--sidecar-dir",type=Path,action="append",default=[])
     make.add_argument("--retrieval-tokens",type=int,choices=range(65),metavar="0–64")
     make.add_argument("--train",type=Path)
@@ -351,6 +370,7 @@ def main():
     make.add_argument("--calibration-device",default="cpu")
     make.add_argument("--calibration-backend",choices=("auto","torch","native"),default="auto")
     make.add_argument("--calibration-max-tokens",type=int,default=1024)
+    make.add_argument("--mtp-steps",type=int,default=0,choices=range(5),metavar="0–4")
     start=commands.add_parser("run",help="Generate from stdin using a .photon file")
     start.add_argument("bundle",type=Path)
     start.add_argument("--bundle-cache",type=Path,default=Path(".photon/bundles"))

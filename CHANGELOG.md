@@ -15,6 +15,9 @@
 - [PR #12](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/12) HierGenの計算用出力バッファを削減。プロセス全体のピークメモリ削減を示すものではありません。 / Reduced HierGen compute output buffers; this does not establish a reduction in peak process memory. / 减少 HierGen 计算输出缓冲区，不代表进程峰值内存下降。
 - [PR #13](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/13) 階層重みの校正を改善。実モデルの長文読解への効果は未検証。 / Improved hierarchy-sidecar calibration; long-context reading gains on real models have not been verified. / 改进层级权重校准，尚未验证实际模型的长文本阅读效果。
 
+- [PR #14](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/14) 長文検索の末尾取りこぼしを修正し、複数のチャット形式に対応。実モデルの読解スコアは未確認。 / Fixed end-of-window retrieval and added multiple chat formats; real-model reading accuracy is unverified. / 修复检索窗口末尾的遗漏并支持多种聊天格式；尚未验证实际模型的阅读准确率。
+- [PR #15](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/15) MTP投機デコードを任意で利用できるように変更。既定では無効。実モデルの速度は未検証。 / Added opt-in MTP speculative decoding, disabled by default; real-model speed is unverified. / 添加可选的 MTP 投机解码，默认关闭；尚未验证实际模型的速度。
+
 ## α1.1 — 2026-12-07 | Linux CUDA
 
 - 公開ソースだけで Inkling サンプルを使う [Linux CUDA セットアップ](CUDA.md)を追加。RTX 5090で全49層をGPUに載せ、短い日本語応答を確認。WindowsのCUDA動作は未検証。
