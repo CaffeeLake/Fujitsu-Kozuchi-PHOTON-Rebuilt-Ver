@@ -317,9 +317,10 @@ static Model load_model(const fs::path & path, bool cuda, int gpu_layers = -1) {
                 }
             }
         }
-        devices.push_back(nullptr);
-        params.devices = devices.data();
     }
+    // An explicit empty device list keeps CPU mode from auto-selecting GPUs.
+    devices.push_back(nullptr);
+    params.devices = devices.data();
     params.n_gpu_layers = cuda ? gpu_layers : 0;
     params.load_mode = LLAMA_LOAD_MODE_MMAP;
     params.use_extra_bufts = false;
