@@ -5,7 +5,7 @@
 PHOTON Rebuilt 是参考公开发表的 PHOTON 论文独立实现的项目。  
 这是非官方实现，并非富士通的官方项目。
 
-[English](README.md) · [日本語](README.ja.md) · [更新日志](CHANGELOG.md)
+[English](README.md) · [日本語](README.ja.md) · [更新日志](CHANGELOG.md) · [致谢](CREDITS.md)
 
 PHOTON Rebuilt 将兼容的 GGUF 文本模型转换为 `.photon` 模型包，以便通过 PHOTON HierGen 在本地运行。**Shino Engine** 是加载这些模型包的运行时。模型包包含原模型权重、层级附加权重和运行配置。原模型权重按原字节保存。
 
