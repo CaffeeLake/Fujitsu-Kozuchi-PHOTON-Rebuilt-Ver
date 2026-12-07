@@ -1,8 +1,6 @@
 # Changelog / 更新履歴 / 更新日志
 
-## Unreleased / 次回リリース / 未发布
-
-### 外部からの取り込み / External contributions / 外部贡献
+## α1.1.1 — 2026-12-07
 
 [貢献者一覧 / Credits / 致谢](CREDITS.md)
 
