@@ -10,6 +10,8 @@
 - [PR #2](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/2) Apple SiliconでCPUビルドに対応。 / Added CPU builds on Apple Silicon. / 支持 Apple Silicon CPU 构建。
 - [PR #3](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/3) 短いコンテキストで自動校正できるよう修正。 / Fixed automatic calibration for short contexts. / 修复短上下文的自动校准。
 - [PR #4](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/4) 読解差を再現する診断を追加（精度修正ではありません）。 / Added a reading diagnostic, not an accuracy fix. / 新增阅读诊断，不涉及精度修复。
+- [PR #5](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/5) Windows ARM64とVulkanでの推論に対応。 / Added Windows ARM64 and Vulkan inference support. / 支持 Windows ARM64 和 Vulkan 推理。
+- [PR #6](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/6) 64トークン境界での早期終了を再現する診断を追加。 / Added a diagnostic for early termination at the 64-token boundary. / 新增 64 token 边界提前结束的诊断。
 
 ## α1.1 — 2026-12-07 | Linux CUDA
 
