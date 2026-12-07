@@ -5,7 +5,7 @@
 PHOTON Rebuiltは、PHOTONの公開論文を参考にした独自実装です。  
 これは富士通の公式ではなく、“非公式”です。
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [更新履歴](CHANGELOG.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [更新履歴](CHANGELOG.md) · [クレジット](CREDITS.md)
 
 PHOTON Rebuiltは、対応するGGUFテキストモデルを `.photon` に変換し、PHOTON HierGenでローカル推論を行うプロジェクトです。**Shino Engine** は、`.photon` を実行するランタイムです。元モデルの重み、階層追加重み、実行設定を一つのファイルに収録します。元の重みはバイト単位でそのまま格納します。
 
