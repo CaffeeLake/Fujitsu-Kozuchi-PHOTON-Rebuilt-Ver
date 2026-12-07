@@ -21,14 +21,14 @@ def write(writer):
     writer.close()
 
 
-def model(path,architecture,split=False):
+def model(path,architecture,split=False,context=1024):
     builder=GGUFWriter(path,architecture,split_max_tensors=5 if split else 0,small_first_shard=split)
     width=32
     head=16
     ffn=64
     tokens=["<unk>","<s>","</s>"] + [f"<0x{i:02X}>" for i in range(256)] + ["▁"]
     size=len(tokens)
-    builder.add_context_length(1024)
+    builder.add_context_length(context)
     builder.add_embedding_length(width)
     builder.add_block_count(1)
     builder.add_feed_forward_length(ffn)
@@ -107,7 +107,8 @@ def main():
             source=case/"base.gguf"
             sidecar=case/"extra.gguf"
             bundle=case/"model.photon"
-            model(source,architecture)
+            # A short context exercises tokenizer-aware sizing of the automatic corpus.
+            model(source,architecture,context=128 if architecture=="qwen2" else 1024)
             test_sidecar(source,sidecar)
             assert json.loads(cmd("inspect",source).stdout)["architecture"]==architecture
             cmd("convert",source,bundle)
