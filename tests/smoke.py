@@ -90,6 +90,21 @@ def test_sidecar(source,path):
     write(writer)
 
 
+def check_calibrated(packaged,cache):
+    calibration=packaged["calibration"]
+    assert np.isfinite(calibration["validation_nll_initial"])
+    assert np.isfinite(calibration["validation_nll_final"])
+    assert calibration["validation_nll_final"]<=calibration["validation_nll_initial"]
+    sidecar=GGUFReader(next(cache.glob("*/hierarchy.gguf")))
+    tensors={tensor.name:tensor.data for tensor in sidecar.tensors}
+    for data in tensors.values():
+        assert np.isfinite(data).all()
+    weights=tensors["photon.chunk_weights"]
+    assert (weights>=0).all() and abs(float(weights.sum(dtype=np.float64))-1.0)<1e-4
+    assert float(tensors["photon.embedding_rms"].reshape(-1)[0])>0
+    assert (tensors["photon.converter_gate"]>0).any()
+
+
 def cmd(*args,input=None,success=True):
     p=subprocess.run([sys.executable,str(ROOT/"converter.py"),*map(str,args)],input=input,
                      text=True,capture_output=True,timeout=45)
@@ -148,6 +163,7 @@ def main():
                 "--bundle-cache",str(cache),"--prompt","Read the document.","--max-tokens","4"],
                 text=True,capture_output=True,timeout=60,check=True)
             assert "Shino Engine>" in p.stdout
+            check_calibrated(packaged,cache)
             legacy=case/"model.json"
             legacy.write_text(json.dumps(original))
             for invalid in (source,legacy):
@@ -193,7 +209,9 @@ def main():
             original=original_tensors[tensor.name]
             assert tensor.tensor_type==original.tensor_type and np.array_equal(tensor.data, original.data)
         with packed.open("rb") as stream:
-            assert inspect(stream)[0]["runtime"]["calibration"]["backend"]=="native"
+            native_runtime=inspect(stream)[0]["runtime"]
+        assert native_runtime["calibration"]["backend"]=="native"
+        check_calibrated(native_runtime,cache)
         shards[1].unlink()
         assert "missing GGUF shard" in cmd("inspect",shards[0],success=False).stderr
         wrong=cases["qwen2"][1]
