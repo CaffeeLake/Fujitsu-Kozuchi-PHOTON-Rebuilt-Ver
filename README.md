@@ -24,7 +24,7 @@ Pull requests that fix these issues are welcome.
 Install Git, CMake 3.20 or later, a C/C++17 toolchain with `gcc` and `g++`, and Python 3.11 or later with `venv`. Then clone this repository and build the converter and Shino Engine's native worker with the same llama.cpp revision.
 
 ~~~sh
-git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git
+git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHOTON-Rebuilt
 cd PHOTON-Rebuilt
 python3 -m venv ../photon-venv
 . ../photon-venv/bin/activate
@@ -50,7 +50,7 @@ The Linux CPU recipe uses publicly available llama.cpp sources. For the Inkling-
 Install Python 3.12 with the `py` launcher, Git, CMake 3.20 or later, and Visual Studio Build Tools with the Desktop development with C++ workload. In PowerShell, clone the repository and build the same native worker for Windows.
 
 ~~~powershell
-git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git
+git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHOTON-Rebuilt
 Set-Location PHOTON-Rebuilt
 py -3.12 -m pip install numpy jinja2
 git clone https://github.com/ggml-org/llama.cpp.git ..\llama.cpp
@@ -130,8 +130,6 @@ On first launch, the engine verifies the weights and extracts them to `.photon/b
 ## Download a sample PHOTON model
 
 [Kiyo1130/Inkling2-mini-unlock-PHOTON](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON)
-
-[Download the sample .photon](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON/resolve/2ec9eafd5b874f24dae53cf8dd03f610219ac406/Inkling2-mini-unlock-PHOTON.photon?download=true) · [SHA-256 checksum](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON/resolve/2ec9eafd5b874f24dae53cf8dd03f610219ac406/SHA256SUMS)
 
 No Hugging Face sign-in is required for the download. Running this sample requires the matching Inkling-compatible Shino Engine backend; downloading the model does not provide that backend.
 
