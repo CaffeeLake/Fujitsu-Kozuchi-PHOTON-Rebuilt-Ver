@@ -45,18 +45,41 @@ class Hierarchy(nn.Module):
         return self.scale*(parent.unsqueeze(0)*self.converter_gate+correction+self.converter_bias)
 
 
-def nll(model,hierarchy,row,tail,device):
+def teacher_targets(model,rows,chunk,tail,device,max_cache_bytes=256<<20):
+    output=model.get_output_embeddings()
+    vocab=output.weight.shape[0] if output is not None else model.get_input_embeddings().weight.shape[0]
+    needed=sum((len(r["ids"])-(r["prompt_tokens"]-(tail if tail else r["prompt_tokens"]%chunk)))*vocab*2 for r in rows)
+    if needed>max_cache_bytes:
+        return None
+    targets=[]
+    with torch.no_grad():
+        for row in rows:
+            ids=torch.tensor(row["ids"],device=device)
+            offset=row["prompt_tokens"]
+            archived=offset-(tail if tail else offset%chunk)
+            logits=model(input_ids=ids[:-1][None],use_cache=False).logits[0,archived-1:]
+            targets.append(logits.detach().clamp(-65000,65000).to("cpu",dtype=torch.float16))
+    return targets
+
+
+def nll(model,hierarchy,row,tail,device,teacher=None):
     ids=torch.tensor(row["ids"],device=device)
     with torch.no_grad():
         embeddings=model.get_input_embeddings()(ids)
     offset=row["prompt_tokens"]
     chunk=hierarchy.chunk
     initial_tail=tail if tail else offset%chunk
-    archived=offset-initial_tail
+    start_archived=offset-initial_tail
+    archived=start_archived
     partial=archived%chunk
     current=embeddings[archived:offset]
     position=offset
+    if teacher is not None and not isinstance(teacher,torch.Tensor):
+        with torch.no_grad():
+            teacher=model(input_ids=ids[:-1][None],use_cache=False).logits[0,start_archived-1:].detach()
     loss=embeddings.new_zeros((),dtype=torch.float32)
+    kl=embeddings.new_zeros((),dtype=torch.float32)
+    kl_tokens=0
     while position<len(ids):
         archive=embeddings[:archived]
         if partial:
@@ -67,13 +90,20 @@ def nll(model,hierarchy,row,tail,device):
         room=chunk+tail-len(current)
         count=min(len(ids)-position,room)
         inputs=torch.cat((local,current,embeddings[position:position+count-1]),dim=0)
-        predictions=model(inputs_embeds=inputs[None],use_cache=False).logits[0,-count:]
+        all_logits=model(inputs_embeds=inputs[None],use_cache=False).logits[0]
+        predictions=all_logits[-count:]
         loss=loss+F.cross_entropy(predictions.float(),ids[position:position+count],reduction="sum")
+        if teacher is not None:
+            student=all_logits[hierarchy.prefix-1:].float()
+            ref=teacher[archived-start_archived:position+count-start_archived].to(device=device,dtype=torch.float32)
+            kl=kl+F.kl_div(F.log_softmax(student,dim=-1),F.log_softmax(ref,dim=-1),log_target=True,reduction="sum")
+            kl_tokens+=student.shape[0]
         position+=count
         if position<len(ids):
             archived+=chunk
             current=embeddings[archived:position]
-    return loss/(len(ids)-offset)
+    ce=loss/(len(ids)-offset)
+    return ce+kl/kl_tokens if teacher is not None else ce
 
 
 def evaluate(model,hierarchy,rows,tail,device):
@@ -113,22 +143,47 @@ def train(args,source,source_sha,path):
     device=torch.device(args.calibration_device)
     model=model.to(device).requires_grad_(False).eval()
     embeddings=model.get_input_embeddings().weight
-    block=embeddings[:min(512,len(embeddings))]
-    scale=block.float().square().mean().sqrt().item()
+    indices=torch.linspace(0,len(embeddings)-1,min(512,len(embeddings)),device=embeddings.device).long()
+    scale=embeddings[indices].float().square().mean().sqrt().item()
     if not np.isfinite(scale) or scale<=0:raise ValueError("invalid input embedding scale")
     hierarchy=Hierarchy(embeddings.shape[1],args.chunk,args.prefix,args.rank,scale).to(device)
-    optimizer=torch.optim.AdamW(hierarchy.parameters(),lr=args.lr)
     before=evaluate(model,hierarchy,validation,args.tail,device)
+    if not np.isfinite(before):raise ValueError("non-finite held-out calibration metric")
+    best_nll,best_gain=before,1.0
+    best_state={k:v.detach().cpu().clone() for k,v in hierarchy.state_dict().items()}
+    for gain in (0.1,0.3):
+        with torch.no_grad():
+            hierarchy.converter_gate.fill_(gain)
+        score=evaluate(model,hierarchy,validation,args.tail,device)
+        if np.isfinite(score) and score<best_nll:
+            best_nll,best_gain=score,gain
+            best_state={k:v.detach().cpu().clone() for k,v in hierarchy.state_dict().items()}
+    with torch.no_grad():
+        hierarchy.converter_gate.fill_(best_gain)
+    teachers=teacher_targets(model,training,args.chunk,args.tail,device)
+    optimizer=torch.optim.AdamW(hierarchy.parameters(),lr=args.lr,weight_decay=0.0)
+    scheduler=torch.optim.lr_scheduler.CosineAnnealingLR(optimizer,T_max=args.steps,eta_min=0.1*args.lr)
+    eval_every=max(1,args.steps//4)
     for index in range(args.steps):
         optimizer.zero_grad()
-        loss=nll(model,hierarchy,training[index%len(training)],args.tail,device)
+        row=training[index%len(training)]
+        target=True if teachers is None else teachers[index%len(training)]
+        loss=nll(model,hierarchy,row,args.tail,device,teacher=target)
         if not torch.isfinite(loss):raise ValueError("non-finite calibration loss")
         loss.backward()
+        torch.nn.utils.clip_grad_norm_(hierarchy.parameters(),1.0)
         optimizer.step()
-    after=evaluate(model,hierarchy,validation,args.tail,device)
+        scheduler.step()
+        if (index+1)%eval_every==0 or index+1==args.steps:
+            score=evaluate(model,hierarchy,validation,args.tail,device)
+            if np.isfinite(score) and score<best_nll:
+                best_nll=score
+                best_state={k:v.detach().cpu().clone() for k,v in hierarchy.state_dict().items()}
+    hierarchy.load_state_dict({k:v.to(device) for k,v in best_state.items()})
+    after=best_nll
     audit={"validation_nll_initial":before,"validation_nll_final":after,
            "train_examples":len(training),"validation_examples":len(validation),"seed":42}
-    if not np.isfinite(after) or not np.isfinite(before):
+    if not np.isfinite(after):
         raise ValueError("non-finite held-out calibration metric")
     for label,file in (("train",args.train),("validation",args.validation)):
         with file.open("rb") as stream:audit[label+"_sha256"]=hashlib.file_digest(stream,"sha256").hexdigest()
