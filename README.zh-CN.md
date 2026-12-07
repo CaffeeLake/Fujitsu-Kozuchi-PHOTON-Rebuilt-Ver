@@ -122,6 +122,14 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device gpu
 
 转换器检查模型的原生 token 和连续潜在向量输入路径。对于依赖 token ID 的分层输入，层级使用后端的连续潜在向量路径，原文和生成使用原生 token ID。转换器使用 SHA-256 验证层级权重。若找不到匹配的权重，会通过 PyTorch 或原生后端校准层级权重，原模型权重保持固定。`--calibration-backend auto` 自动选择后端。使用启用了 CUDA 的构建时，`--calibration-device cuda` 可在 GPU 上校准。转换在保存文件后结束。
 
+要在转换前检查新模型架构的兼容性，请使用上面构建的工作程序：
+
+```sh
+.build/photon-core check-portable "/path/to/model.gguf"
+```
+
+请使用未分片的 GGUF。该命令在 CPU 上加载模型，检查原生 token 输入和连续潜在向量输入，不进行训练，也不生成 `.photon` 模型包。通过检查不代表模型的推理质量达标。`converter.py inspect` 只读取 GGUF 元数据：即使显示了嵌入张量，也不表示此项检查一定能通过。
+
 ## 启动引擎
 
 将生成的文件传给 `chat`。已有的 `.photon` 文件也可用相同方式启动。
