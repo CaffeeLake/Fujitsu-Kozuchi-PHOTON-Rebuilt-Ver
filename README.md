@@ -127,6 +127,14 @@ Keep all parts of a split GGUF in the same directory and select any part. The co
 
 The converter checks the model's native token and latent input paths. For models with token-dependent layer inputs, it uses the backend's continuous latent path for the hierarchy and native token IDs for text. Matching hierarchy weights are verified by SHA-256. If no matching weights are available, the converter calibrates the sidecar with PyTorch or the native backend while keeping the base model fixed. For automatic backend selection use `--calibration-backend auto`. On a CUDA-enabled build, use `--calibration-device cuda` to run calibration on the GPU. Conversion ends after saving the bundle.
 
+To check a new architecture before conversion, use the worker built above:
+
+```sh
+.build/photon-core check-portable "/path/to/model.gguf"
+```
+
+Use an unsplit GGUF for this check. It loads the model on the CPU and checks its native token and continuous-input paths without training or writing a bundle. A successful check is not a model-quality result. `converter.py inspect` only reads GGUF metadata; an embedding tensor in that report does not prove the native check will pass.
+
 ## Start the engine
 
 Pass the resulting file to `chat`. You can use the same command with an existing `.photon` file.
