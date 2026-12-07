@@ -16,8 +16,10 @@ def main():
     layout.add_argument("--engine",type=Path,help="ShinoEngine directory")
     parser.add_argument("--llama-lib",type=Path,help="Directory containing the llama.cpp shared libraries")
     parser.add_argument("--cuda-lib",type=Path,help="Optional CUDA library directory")
-    parser.add_argument("--vulkan",action="store_true",help="Windows: build the worker with llama.cpp's Vulkan backend")
-    parser.add_argument("--metal",action="store_true",help="Apple Silicon: build with llama.cpp Metal offload")
+    gpu=parser.add_mutually_exclusive_group()
+    gpu.add_argument("--vulkan",action="store_true",help="Windows: build the worker with llama.cpp's Vulkan backend")
+    gpu.add_argument("--cuda",action="store_true",help="Windows: build the worker with llama.cpp's CUDA backend (CUDA Toolkit required)")
+    gpu.add_argument("--metal",action="store_true",help="Apple Silicon: build with llama.cpp Metal offload")
     native_name="photon-core.exe" if os.name=="nt" else "photon-core"
     parser.add_argument("--output",type=Path,default=ROOT/".build"/native_name)
     args=parser.parse_args()
@@ -25,6 +27,8 @@ def main():
         parser.error("--metal requires Apple Silicon macOS")
     if args.vulkan and os.name!="nt":
         parser.error("--vulkan is for the Windows build; elsewhere build llama.cpp with GGML_VULKAN=ON")
+    if args.cuda and os.name!="nt":
+        parser.error("--cuda is for the Windows build; on Linux follow CUDA.md and pass --cuda-lib")
     if args.llama_source is not None:
         headers=args.llama_source.resolve()
         library=args.llama_lib or headers/"build/bin"
@@ -46,21 +50,22 @@ def main():
                 parser.error("Windows output must be an .exe file")
             # Build for the machine Python runs on: x64, or ARM64 (where MSVC's ggml-cpu needs GGML_NATIVE).
             arm64=platform.machine().upper() in ("ARM64","AARCH64")
-            build_dir=ROOT/".build"/("vk" if args.vulkan else "windows")
+            build_dir=ROOT/".build"/("vk" if args.vulkan else "cuda" if args.cuda else "windows")
             # Vulkan's shader generator builds in a nested CMake project whose deepest paths are
             # about 180 characters below the build directory, and MSBuild stops at 260.
             if args.vulkan and len(str(build_dir))>80:
                 parser.error(f"move the checkout to a shorter path: {build_dir} is too long for the Vulkan build")
             platform_options=["-A","ARM64" if arm64 else "x64",
-                              f"-DGGML_VULKAN={'ON' if args.vulkan else 'OFF'}",f"-DGGML_NATIVE={'ON' if arm64 else 'OFF'}"]
+                              f"-DGGML_VULKAN={'ON' if args.vulkan else 'OFF'}",f"-DGGML_CUDA={'ON' if args.cuda else 'OFF'}",
+                              f"-DGGML_NATIVE={'ON' if arm64 else 'OFF'}"]
             worker_name=binary.stem
         else:
             build_dir=ROOT/".build"/("macos-metal" if args.metal else "macos")
-            platform_options=[f"-DGGML_METAL={'ON' if args.metal else 'OFF'}","-DGGML_BLAS=OFF"]
+            platform_options=[f"-DGGML_METAL={'ON' if args.metal else 'OFF'}","-DGGML_BLAS=OFF","-DGGML_CUDA=OFF"]
             worker_name=binary.name
         subprocess.run([
             "cmake","-S",str(ROOT),"-B",str(build_dir),*platform_options,
-            "-DCMAKE_BUILD_TYPE=Release","-DBUILD_SHARED_LIBS=OFF","-DGGML_CUDA=OFF",
+            "-DCMAKE_BUILD_TYPE=Release","-DBUILD_SHARED_LIBS=OFF",
             f"-DSHINO_LLAMA_SOURCE={headers}",f"-DSHINO_WORKER_DIR={binary.parent}",
             f"-DSHINO_WORKER_NAME={worker_name}",
         ],check=True)
