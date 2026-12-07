@@ -1,8 +1,8 @@
 # Linux CUDA setup / Linux CUDA セットアップ
 
-**日本語:** 公開済みの Inkling サンプルを Linux x86-64 と NVIDIA GPU で動かす手順です。バックエンドは公開ソースからビルドできます。非公開の Shino Engine リポジトリや事前ビルド済みバイナリは不要です。
+**日本語:** 公開済みの Inkling サンプルを Linux x86-64 と NVIDIA GPU で動かす手順です。バックエンドは公開ソースからビルドできます。
 
-**English:** This builds the CUDA backend for the public Inkling sample on Linux x86-64. You do not need the private Shino Engine repository or a prebuilt Shino Engine binary.
+**English:** This builds the CUDA backend for the public Inkling sample on Linux x86-64. The backend is built from public source.
 
 ## Requirements / 必要なもの
 

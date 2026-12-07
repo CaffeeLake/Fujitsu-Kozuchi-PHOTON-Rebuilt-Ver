@@ -9,7 +9,9 @@ PHOTON Rebuilt 是参考公开发表的 PHOTON 论文独立实现的项目。
 
 PHOTON Rebuilt 将兼容的 GGUF 文本模型转换为 `.photon` 模型包，以便通过 PHOTON HierGen 在本地运行。**Shino Engine** 是加载这些模型包的运行时。模型包包含原模型权重、层级附加权重和运行配置。原模型权重按原字节保存。
 
-## α1.0（试验版）
+## α1.1（试验版）
+
+α1.1 新增对公开 Inkling `.photon` 示例模型的 Linux CUDA 推理支持。请参阅 [CUDA 安装说明](CUDA.md)。
 
 这是试验版，不保证能够正常运行。
 
@@ -42,13 +44,13 @@ python build.py --llama-source ../llama.cpp --llama-lib ../llama.cpp/build/bin
 ./shino-engine chat --help
 ~~~
 
-转换和对话使用同一个 CLI，均调用 `.build/photon-core`。如果使用其他兼容构建，请通过 `--llama-source` 和 `--llama-lib` 指定匹配的源码和共享库。如果已有包含编译后共享库的兼容 Shino Engine，可运行 `python build.py --engine /path/to/ShinoEngine`。
+转换和对话使用同一个 CLI，均调用 `.build/photon-core`。如果使用其他兼容构建，请通过 `--llama-source` 和 `--llama-lib` 指定匹配的源码和共享库。
 
 Linux CPU 版可使用公开的 llama.cpp 源码构建。[用于基准测试的 JSON Lines 程序](runtime/)采用另一条运行路径。
 
 ## Linux 环境准备（CUDA）
 
-按照 [Linux CUDA 安装说明](CUDA.md) 从公开源码构建示例模型的后端，无需访问私有 Shino Engine 仓库。
+按照 [Linux CUDA 安装说明](CUDA.md) 从公开源码构建示例模型的后端。
 
 ## Windows x64 环境准备（CPU）
 

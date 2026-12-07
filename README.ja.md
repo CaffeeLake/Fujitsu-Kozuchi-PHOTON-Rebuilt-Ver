@@ -9,7 +9,9 @@ PHOTON Rebuiltは、PHOTONの公開論文を参考にした独自実装です。
 
 PHOTON Rebuiltは、対応するGGUFテキストモデルを `.photon` に変換し、PHOTON HierGenでローカル推論を行うプロジェクトです。**Shino Engine** は、`.photon` を実行するランタイムです。元モデルの重み、階層追加重み、実行設定を一つのファイルに収録します。元の重みはバイト単位でそのまま格納します。
 
-## α1.0（試験版）
+## α1.1（試験版）
+
+α1.1では、公開Inklingサンプル（`.photon`）をLinux上でCUDA推論できるようになりました。[CUDAセットアップ](CUDA.md)をご覧ください。
 
 これは試験版です。動作は保証しません。
 
@@ -42,13 +44,13 @@ python build.py --llama-source ../llama.cpp --llama-lib ../llama.cpp/build/bin
 ./shino-engine chat --help
 ~~~
 
-同じCLIから変換とチャットを実行できます。どちらも `.build/photon-core` を使います。別の対応ビルドを使う場合は、`--llama-source` と `--llama-lib` に対応するソースと共有ライブラリを指定してください。ビルド済み共有ライブラリを含む対応Shino Engineを用意している場合は、`python build.py --engine /path/to/ShinoEngine` でもビルドできます。
+同じCLIから変換とチャットを実行できます。どちらも `.build/photon-core` を使います。別の対応ビルドを使う場合は、`--llama-source` と `--llama-lib` に対応するソースと共有ライブラリを指定してください。
 
 LinuxのCPU版は公開されているllama.cppからビルドできます。[ベンチマーク向けJSON Linesワーカー](runtime/)は別の実行経路です。
 
 ## Linuxでの準備（CUDA）
 
-公開サンプル用バックエンドは、[Linux CUDAセットアップ](CUDA.md)の手順で公開ソースからビルドできます。非公開のShino Engineリポジトリへのアクセスは不要です。
+公開サンプル用バックエンドは、[Linux CUDAセットアップ](CUDA.md)の手順で公開ソースからビルドできます。
 
 ## Windows x64での準備（CPU）
 

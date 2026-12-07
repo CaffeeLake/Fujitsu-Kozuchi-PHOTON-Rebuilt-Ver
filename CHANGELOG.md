@@ -1,10 +1,10 @@
 # Changelog / 更新履歴 / 更新日志
 
-## α1.0 — CUDA setup update / CUDA手順の追加 / CUDA 安装说明更新
+## α1.1 — 2026-12-07 | Linux CUDA
 
-- 公開ソースだけで Inkling サンプルを使う [Linux CUDA セットアップ](CUDA.md)を追加。RTX 5090でCLIの起動と短い応答を確認。
-- Added a [public-source Linux CUDA build](CUDA.md) for the Inkling sample. Verified CLI startup and short generation on RTX 5090.
-- 添加示例模型的 [Linux CUDA 源码安装说明](CUDA.md)，并在 RTX 5090 上验证命令行启动和短文本生成。
+- 公開ソースだけで Inkling サンプルを使う [Linux CUDA セットアップ](CUDA.md)を追加。RTX 5090で全49層をGPUに載せ、短い日本語応答を確認。WindowsのCUDA動作は未検証。
+- Added a [public-source Linux CUDA build](CUDA.md) for the Inkling sample. Verified all 49 layers ran on an RTX 5090 and produced a short Japanese response. Windows CUDA has not been tested.
+- 添加示例模型的 [Linux CUDA 源码安装说明](CUDA.md)，并在 RTX 5090 上验证全部 49 层加载到 GPU 并生成简短的日语回复。尚未验证 Windows CUDA。
 
 ## α1.0 — 2026-12-07
 

@@ -15,7 +15,7 @@ For Windows x64 CPU inference, use the CLI and source build described in the [Wi
 This repository is a source-only release. To build and run the Linux x86-64 worker, install the Python dependencies listed in the [main README](../README.md#linux-setup-cpu) and obtain:
 
 - An NVIDIA driver compatible with CUDA 13.
-- Access to the matching non-public benchmark backend. The directory passed to `--engine` must have the Shino Engine llama.cpp shared libraries (including `inkling2_loop` support) under `bin-unlock-parallel/` and the CUDA 13 runtime libraries under `cuda/lib/`.
+- The directory passed to `--engine` must have the benchmark-compatible llama.cpp shared libraries (including `inkling2_loop` support) under `bin-unlock-parallel/` and the CUDA 13 runtime libraries under `cuda/lib/`.
 - The matching step-112 [Inkling `.photon` bundle](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON) is downloadable without signing in. The original backend for this benchmark worker is not bundled. The public CLI path above does not need it.
 
 Run the following from the PHOTON Rebuilt repository root.
