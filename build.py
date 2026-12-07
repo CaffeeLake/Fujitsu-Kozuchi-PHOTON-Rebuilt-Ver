@@ -3,6 +3,7 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parent
 
@@ -30,17 +31,24 @@ def main():
     cuda=cuda.resolve() if cuda is not None else None
     binary=args.output.resolve()
     binary.parent.mkdir(parents=True,exist_ok=True)
-    if os.name=="nt":
+    if os.name=="nt" or sys.platform=="darwin":
         if args.llama_lib is not None or args.cuda_lib is not None:
-            parser.error("the Windows build uses the llama.cpp source via CMake")
-        if binary.suffix.lower()!=".exe":
-            parser.error("Windows output must be an .exe file")
-        build_dir=ROOT/".build/windows"
+            parser.error("the Windows and macOS builds use the llama.cpp source via CMake")
+        if os.name=="nt":
+            if binary.suffix.lower()!=".exe":
+                parser.error("Windows output must be an .exe file")
+            build_dir=ROOT/".build/windows"
+            platform_options=["-A","x64"]
+            worker_name=binary.stem
+        else:
+            build_dir=ROOT/".build/macos"
+            platform_options=["-DGGML_METAL=OFF","-DGGML_BLAS=OFF"]
+            worker_name=binary.name
         subprocess.run([
-            "cmake","-S",str(ROOT),"-B",str(build_dir),"-A","x64",
+            "cmake","-S",str(ROOT),"-B",str(build_dir),*platform_options,
             "-DCMAKE_BUILD_TYPE=Release","-DBUILD_SHARED_LIBS=OFF","-DGGML_CUDA=OFF",
             f"-DSHINO_LLAMA_SOURCE={headers}",f"-DSHINO_WORKER_DIR={binary.parent}",
-            f"-DSHINO_WORKER_NAME={binary.stem}",
+            f"-DSHINO_WORKER_NAME={worker_name}",
         ],check=True)
         subprocess.run(["cmake","--build",str(build_dir),"--config","Release",
                         "--target","photon-core","--parallel"],check=True)

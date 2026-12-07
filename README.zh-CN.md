@@ -52,6 +52,14 @@ Linux CPU 版可使用公开的 llama.cpp 源码构建。[用于基准测试的 
 
 按照 [Linux CUDA 安装说明](CUDA.md) 从公开源码构建示例模型的后端。
 
+## macOS 环境准备（Apple Silicon CPU）
+
+安装 Xcode Command Line Tools、CMake 3.20 或更高版本，以及 Python 3.11 或更高版本。按照 Linux CPU 步骤执行到 `python -m pip install ../llama.cpp/gguf-py`，准备好虚拟环境和指定版本的 llama.cpp 源码。运行以下命令，构建用于转换和聊天的 CPU 程序 `.build/photon-core`。
+
+~~~sh
+python build.py --llama-source ../llama.cpp
+~~~
+
 ## Windows x64 环境准备（CPU）
 
 安装带有 `py` 启动器的 Python 3.12、Git、CMake 3.20 或更高版本，以及 Visual Studio Build Tools 中的“使用 C++ 的桌面开发”工作负载。在 PowerShell 中克隆仓库并构建 Windows 原生程序。
