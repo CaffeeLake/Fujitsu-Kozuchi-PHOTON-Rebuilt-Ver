@@ -17,7 +17,7 @@ New in α1.1.1: Apple Silicon CPU builds, Windows ARM64 and Vulkan support, and 
 
 New in α1.1: Linux CUDA inference for the public Inkling `.photon` sample. See the [CUDA setup guide](CUDA.md).
 
-This is an experimental version. Correct operation is not guaranteed.
+This is an experimental version. You may encounter bugs.
 
 Known issues:
 

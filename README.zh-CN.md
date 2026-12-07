@@ -17,7 +17,7 @@ PHOTON Rebuilt 将兼容的 GGUF 文本模型转换为 `.photon` 模型包，以
 
 α1.1 新增对公开 Inkling `.photon` 示例模型的 Linux CUDA 推理支持。请参阅 [CUDA 安装说明](CUDA.md)。
 
-这是试验版，不保证能够正常运行。
+这是试验版，可能会出现故障。
 
 目前已确认以下问题：
 
