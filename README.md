@@ -2,7 +2,8 @@
 
 Dr. Yuma Ichikawa of Fujitsu's Artificial Intelligence Research Institute granted permission to publish this independent implementation for **noncommercial, no-fee use only**.
 
-PHOTON Rebuilt was independently implemented using the published PHOTON paper as a reference.
+PHOTON Rebuilt was independently implemented using the published PHOTON paper as a reference.  
+This is an unofficial implementation, not an official Fujitsu project.
 
 [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
