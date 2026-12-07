@@ -24,7 +24,7 @@ PHOTON Rebuiltは、対応するGGUFテキストモデルを `.photon` に変換
 Git、CMake 3.20以降、`gcc` と `g++` を含むC/C++17ツールチェーン、`venv` が使えるPython 3.11以降をインストールします。以下の手順でリポジトリを取得し、同じリビジョンのllama.cppを使って変換器とShino Engineが共用するネイティブワーカーをビルドします。
 
 ~~~sh
-git clone https://github.com/kiyo2010/PHOTON-Rebuilt.git
+git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHOTON-Rebuilt
 cd PHOTON-Rebuilt
 python3 -m venv ../photon-venv
 . ../photon-venv/bin/activate
@@ -50,7 +50,7 @@ LinuxのCPU版は公開されているllama.cppからビルドできます。Ink
 Python 3.12と `py` ランチャー、Git、CMake 3.20以降、Visual Studio Build Toolsの「C++によるデスクトップ開発」をインストールします。PowerShellでリポジトリを取得し、Windows用のネイティブワーカーをビルドします。
 
 ~~~powershell
-git clone https://github.com/kiyo2010/PHOTON-Rebuilt.git
+git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHOTON-Rebuilt
 Set-Location PHOTON-Rebuilt
 py -3.12 -m pip install numpy jinja2
 git clone https://github.com/ggml-org/llama.cpp.git ..\llama.cpp
@@ -130,8 +130,6 @@ PyTorchとTransformersは、PyTorchによる校正を使う場合にインスト
 ## ダウンロードモデル（サンプル）
 
 [Kiyo1130/Inkling2-mini-unlock-PHOTON](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON)
-
-[サンプルの .photon をダウンロード](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON/resolve/2ec9eafd5b874f24dae53cf8dd03f610219ac406/Inkling2-mini-unlock-PHOTON.photon?download=true) · [SHA-256チェックサム](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON/resolve/2ec9eafd5b874f24dae53cf8dd03f610219ac406/SHA256SUMS)
 
 ダウンロードにHugging Faceへのログインは不要です。実行にはInkling対応のShino Engineバックエンドが別途必要です。
 
