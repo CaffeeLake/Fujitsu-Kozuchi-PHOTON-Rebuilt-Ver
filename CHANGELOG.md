@@ -1,5 +1,14 @@
 # Changelog / 更新履歴 / 更新日志
 
+## Unreleased / 未リリース / 未发布
+
+[貢献者一覧 / Credits / 致谢](CREDITS.md)
+
+- [PR #8](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/8) GGUFのネイティブ互換性を事前確認する手順を追加。 / Documented the native GGUF compatibility preflight. / 补充原生 GGUF 兼容性预检查说明。
+- [PR #9](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/9) Apple Siliconで任意のMetalビルドに対応。 / Added opt-in Metal builds for Apple Silicon. / 为 Apple Silicon 新增可选的 Metal 构建。
+- [PR #12](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/12) HierGenの計算用出力バッファを削減。プロセス全体のピークメモリ削減を示すものではありません。 / Reduced HierGen compute output buffers; this does not establish a reduction in peak process memory. / 减少 HierGen 计算输出缓冲区，不代表进程峰值内存下降。
+- [PR #13](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/13) 階層重みの校正を改善。実モデルの長文読解への効果は未検証。 / Improved hierarchy-sidecar calibration; long-context reading gains on real models have not been verified. / 改进层级权重校准，尚未验证实际模型的长文本阅读效果。
+
 ## α1.1.1 — 2026-12-07
 
 [貢献者一覧 / Credits / 致谢](CREDITS.md)
