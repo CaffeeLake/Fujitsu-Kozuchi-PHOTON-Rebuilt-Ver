@@ -213,7 +213,8 @@ def convert_source(args,source_path,layout):
             args.calibration_max_tokens=min(args.calibration_max_tokens,parity["context"])
             sidecar=Path(temporary)/"hierarchy.gguf"
             if args.train is None:
-                args.train,args.validation=auto_corpus(Path(temporary),args.chunk)
+                args.train,args.validation=auto_corpus(
+                    Path(temporary),args.chunk,args.calibration_max_tokens,args.worker,source_path)
             calibration=calibrate(args,source_path,source_hash,sidecar,parity)
         reader,info=metadata(sidecar)
         try:
@@ -252,20 +253,45 @@ def calibrate(args,source,source_hash,sidecar,parity):
     return train(args,source,source_hash,sidecar)
 
 
-def auto_corpus(directory,chunk):
+def auto_corpus(directory,chunk,maximum,worker,source):
     import random
-    seed=1778
-    rng=random.Random(seed)
-    codes=set()
-    for split,count in (("train",8),("validation",4)):
+    from calibration_data import encode_examples
+
+    rng=random.Random(1778)
+    codes=[]
+    while len(codes)<12:
+        code=rng.randrange(100,1000)
+        if code not in codes:
+            codes.append(code)
+
+    # Keep the original corpus when it fits. Adjust only the optional inventory
+    # lines, measuring both the prompt and its answer with the model's tokenizer.
+    if not 4<=chunk<=2048 or maximum<=chunk:
+        raise ValueError("automatic calibration requires a chunk of 4–2048 tokens and room for its answer")
+    low,high=0,chunk
+    lines=chunk//5+2
+    while low<=high:
+        filler="".join(f"Item {i}: review complete.\n" for i in range(lines))
+        rows=[{"prompt":f"Inventory record: the active package code is {code}.\n{filler}"
+                        "Question: What is the active package code?\nAnswer:\n",
+               "response":f"{code}.\n"} for code in codes]
+        encoded=encode_examples(worker,source,rows)
+        if any(len(row["ids"])>maximum for row in encoded):
+            high=lines-1
+        elif any(row["prompt_tokens"]<chunk for row in encoded):
+            low=lines+1
+        else:
+            break
+        lines=(low+high)//2
+    else:
+        raise ValueError(f"automatic calibration examples cannot fit chunk {chunk} "
+                         f"and token budget {maximum}; supply --train and --validation "
+                         "or adjust the calibration dimensions")
+
+    for split,batch in (("train",rows[:8]),("validation",rows[8:])):
         with (directory/(split+".jsonl")).open("w",encoding="utf-8") as stream:
-            for _ in range(count):
-                code=rng.randrange(100,1000)
-                while code in codes:code=rng.randrange(100,1000)
-                codes.add(code)
-                filler="".join(f"Item {i}: review complete.\n" for i in range(chunk//5+2))
-                prompt=f"Inventory record: the active package code is {code}.\n{filler}Question: What is the active package code?\nAnswer:\n"
-                stream.write(json.dumps({"prompt":prompt,"response":str(code)+".\n"})+"\n")
+            for row in batch:
+                stream.write(json.dumps(row)+"\n")
     return directory/"train.jsonl",directory/"validation.jsonl"
 
 
