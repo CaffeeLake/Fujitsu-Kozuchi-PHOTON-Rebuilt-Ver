@@ -14,7 +14,7 @@ This repository is a source-only release. To build and run the Linux x86-64 work
 
 - An NVIDIA driver compatible with CUDA 13.
 - Access to the matching [Shino Engine build](https://github.com/kiyo2010/Shino-Engine). The directory passed to `--engine` must have the Shino Engine llama.cpp shared libraries (including `inkling2_loop` support) under `bin-unlock-parallel/` and the CUDA 13 runtime libraries under `cuda/lib/`.
-- The matching step-112 [Inkling `.photon` bundle](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON/resolve/2ec9eafd5b874f24dae53cf8dd03f610219ac406/Inkling2-mini-unlock-PHOTON.photon?download=true) is downloadable without signing in. The matching Shino Engine backend requires separate access and is not bundled here.
+- The matching step-112 [Inkling `.photon` bundle](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON) is downloadable without signing in. The matching Shino Engine backend requires separate access and is not bundled here.
 
 Run the following from the PHOTON Rebuilt repository root.
 
