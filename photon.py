@@ -115,7 +115,7 @@ def chat_command(argv):
                                    description="Start a Shino Engine session with a .photon model.")
     parser.add_argument("bundle",type=Path)
     parser.add_argument("--worker",type=Path,default=DEFAULT_WORKER)
-    parser.add_argument("--device",choices=("cpu","cuda"),default="cpu")
+    parser.add_argument("--device",choices=("cpu","cuda","gpu"),default="cpu")
     parser.add_argument("--threads",type=int,default=4)
     parser.add_argument("--max-tokens",type=int,default=256)
     parser.add_argument("--context",type=int,default=65536)

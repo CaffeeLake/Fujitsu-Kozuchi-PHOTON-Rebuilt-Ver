@@ -90,6 +90,19 @@ For the Linux examples below, replace `./shino-engine` with `py -3.12 .\shino-en
 
 Install PyTorch and Transformers only for the Torch calibration backend. The native backend and prebuilt bundles use the base dependencies above.
 
+## Windows ARM64 and Vulkan setup
+
+On Windows on ARM, install the ARM64 builds of Python 3.12 and CMake, and Visual Studio Build Tools with the C++ ARM64 build tools; `build.py` builds the worker for the architecture of the Python that runs it. To run on a GPU through Vulkan, also install the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) and add `--vulkan`. Keep the checkout at a short path such as `C:\src\PHOTON-Rebuilt`: the Vulkan build's nested paths approach Windows' 260-character limit.
+
+~~~powershell
+py -3.12 .\build.py --llama-source ..\llama.cpp --vulkan
+py -3.12 .\shino-engine chat .\.photon\model.photon --device gpu
+~~~
+
+`--device gpu` takes a CUDA GPU first and otherwise the first other GPU that llama.cpp finds, integrated ones included; `--device cuda` takes a CUDA GPU only. On a laptop with Modern Standby, Windows moves the GPU's memory to system memory when the screen turns off, so keep the screen on while the model runs on the GPU.
+
+The public Inkling sample ran this way on an NVIDIA RTX Spark N1X (Windows 11 ARM64, Vulkan SDK 1.4.363.0) with 49/49 layers on the GPU. This is a startup and generation check, not a speed or model-quality benchmark.
+
 ## Select a GGUF and convert it to `.photon`
 
 1. Run `./shino-engine` in a terminal.
@@ -138,7 +151,7 @@ On first launch, the engine verifies the weights and extracts them to `.photon/b
 | `--output-dir ./models` | Set the conversion output directory |
 | `--sidecar hierarchy.gguf` | Choose hierarchy weights for conversion |
 | `chat ... --prompt "Hello" --max-tokens 128` | Generate one reply and exit |
-| `chat ... --device cpu` / `--device cuda` | Select the inference device |
+| `chat ... --device cpu` / `--device cuda` / `--device gpu` | Select the inference device (`gpu`: CUDA, else another GPU such as Vulkan) |
 | `chat ... --threads 4 --context 8192` | Set CPU threads and the context limit |
 | `chat ... --bundle-cache ./cache` | Choose an extraction cache |
 | `python3 converter.py inspect model.gguf` | Show the GGUF architecture and tensor metadata |
