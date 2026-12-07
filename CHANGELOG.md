@@ -9,10 +9,6 @@
 - [PR #12](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/12) HierGenの計算用出力バッファを削減。プロセス全体のピークメモリ削減を示すものではありません。 / Reduced HierGen compute output buffers; this does not establish a reduction in peak process memory. / 减少 HierGen 计算输出缓冲区，不代表进程峰值内存下降。
 - [PR #13](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/13) 階層重みの校正を改善。実モデルの長文読解への効果は未検証。 / Improved hierarchy-sidecar calibration; long-context reading gains on real models have not been verified. / 改进层级权重校准，尚未验证实际模型的长文本阅读效果。
 
-### Branch preview / ブランチ内の試験変更 / 分支预览
-
-- [PR #11](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/11) 複数CUDA GPUへのレイヤー分散とCPU経路の分離。このブランチのみの検証候補です。 / Added CUDA layer splitting across GPUs while keeping CPU mode isolated; this is a branch-only candidate. / 增加跨 CUDA GPU 的按层分配，同时保持 CPU 路径隔离；仅为分支测试候选。
-
 ## α1.1.1 — 2026-12-07
 
 [貢献者一覧 / Credits / 致谢](CREDITS.md)
