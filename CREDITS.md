@@ -25,3 +25,7 @@ PHOTON Rebuilt 是参考[市川佑馬博士等人的论文](https://aclanthology
 - [@jraw95](https://github.com/jraw95), [PR #13](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/13): improved sidecar calibration with teacher-KL supervision, gain search, and validation rollback. / 教師モデルとのKL損失、ゲイン探索、検証結果に基づく巻き戻しで階層重みの校正を改善。 / 通过教师模型 KL 监督、增益搜索和基于验证结果的回退改进层级权重校准。
 
 [All pull requests / プルリクエスト一覧 / 所有拉取请求](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pulls) · [Changelog / 更新履歴 / 更新日志](CHANGELOG.md)
+
+### Validation branch only, not merged / 検証ブランチのみ・未マージ / 仅验证分支，尚未合并
+
+- [@ichikura10](https://github.com/ichikura10), [PR #11](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/11): multi-GPU CUDA model placement for PHOTON. / PHOTONのCUDA推論で複数GPUへのモデル配置を追加。 / 为 PHOTON 的 CUDA 推理加入多 GPU 模型分配。
