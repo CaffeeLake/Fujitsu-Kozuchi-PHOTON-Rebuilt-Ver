@@ -264,17 +264,40 @@ def auto_corpus(directory,chunk,maximum,worker,source):
         if code not in codes:
             codes.append(code)
 
-    # Keep the original corpus when it fits. Adjust only the optional inventory
-    # lines, measuring both the prompt and its answer with the model's tokenizer.
+    # Vary fact placement across start, middle, and late archive positions and
+    # rotate short factual note, status log, and multi-detail record templates
+    # so pooling weights and salience do not overfit to position 0 of one string.
+    templates=(
+        ("Note: the active package code is {code}.\n",
+         "Item {i}: review complete.\n",
+         "Question: What is the active package code?\nAnswer:\n"),
+        ("Status log: build tag {code} verified.\n",
+         "Log {i}: check passed ok.\n",
+         "Question: Which build tag was verified?\nAnswer:\n"),
+        ("Record: depot east, batch {code}, ready.\n",
+         "Entry {i}: archive synced.\n",
+         "Question: What is the ready batch number?\nAnswer:\n"),
+    )
+
     if not 4<=chunk<=2048 or maximum<=chunk:
         raise ValueError("automatic calibration requires a chunk of 4–2048 tokens and room for its answer")
     low,high=0,chunk
     lines=chunk//5+2
     while low<=high:
-        filler="".join(f"Item {i}: review complete.\n" for i in range(lines))
-        rows=[{"prompt":f"Inventory record: the active package code is {code}.\n{filler}"
-                        "Question: What is the active package code?\nAnswer:\n",
-               "response":f"{code}.\n"} for code in codes]
+        rows=[]
+        for index,code in enumerate(codes):
+            fact_fmt,filler_fmt,question=templates[(index+index//3)%len(templates)]
+            slot=index%3
+            if slot==0:
+                before=0
+            elif slot==1:
+                before=lines//2
+            else:
+                before=lines-(lines//4)
+            head="".join(filler_fmt.format(i=i) for i in range(before))
+            tail="".join(filler_fmt.format(i=i) for i in range(before,lines))
+            rows.append({"prompt":head+fact_fmt.format(code=code)+tail+question,
+                         "response":f"{code}.\n"})
         encoded=encode_examples(worker,source,rows)
         if any(len(row["ids"])>maximum for row in encoded):
             high=lines-1

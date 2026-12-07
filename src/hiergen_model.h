@@ -216,40 +216,185 @@ static PhotonTurnState photon_turn_state(const llama_vocab * vocab, const std::v
     const auto model = boundary("<|message_model|>");
     const auto tool = boundary("<|message_tool|>");
     const auto end = boundary("<|end_message|>");
-    const auto user_it = std::find(prompt.rbegin(), prompt.rend(), user);
-    if (user_it == prompt.rend()) {
+    const auto user_it = user != LLAMA_TOKEN_NULL
+        ? std::find(prompt.rbegin(), prompt.rend(), user) : prompt.rend();
+    if (user_it != prompt.rend()) {
+        const auto request_first = user_it.base() - 1;
+        const auto result_it = tool != LLAMA_TOKEN_NULL
+            ? std::find(prompt.rbegin(), user_it, tool) : user_it;
+        if (result_it == user_it) {
+            // Keep the whole latest request when it fits a short local tail.
+            const int from_request = static_cast<int>(prompt.end() - request_first);
+            if (from_request <= chunk / 2) {
+                result.tail = std::max(tail, from_request);
+            }
+            return result;
+        }
+        const auto tool_first = result_it.base() - 1;
+        const auto call_it = model != LLAMA_TOKEN_NULL
+            ? std::find(std::make_reverse_iterator(tool_first),
+                        std::make_reverse_iterator(request_first), model)
+            : std::make_reverse_iterator(request_first);
+        const auto call_first = call_it == std::make_reverse_iterator(request_first) ? tool_first : call_it.base() - 1;
+        const auto tool_end = end != LLAMA_TOKEN_NULL
+            ? std::find(tool_first, prompt.end(), end) : prompt.end();
+        if (tool_end == prompt.end()) {
+            return result;
+        }
+        const int from_call = static_cast<int>(prompt.end() - call_first);
+        if (from_call <= chunk / 2) {
+            result.tail = from_call;
+        }
+        const auto archive_end = prompt.end() - result.tail;
+        const auto request_end = end != LLAMA_TOKEN_NULL
+            ? std::find(request_first, tool_first, end) : tool_first;
+        if (request_end != tool_first && request_end < archive_end && request_end + 1 - request_first <= limit / 2) {
+            result.prefix.insert(result.prefix.end(), request_first, request_end + 1);
+        }
+        if (call_first < archive_end && tool_end < archive_end &&
+                tool_end + 1 - call_first <= limit - static_cast<int>(result.prefix.size())) {
+            result.prefix.insert(result.prefix.end(), call_first, tool_end + 1);
+        }
         return result;
     }
-    const auto request_first = user_it.base() - 1;
-    const auto result_it = std::find(prompt.rbegin(), user_it, tool);
-    if (result_it == user_it) {
-        // Keep the whole latest request when it fits a short local tail.
-        const int from_request = static_cast<int>(prompt.end() - request_first);
+
+    // Generalized turn-state preservation for ChatML, Llama-3, and Gemma templates.
+    const auto piece = [&](llama_token tok) {
+        char bytes[256];
+        const int size = llama_token_to_piece(vocab, tok, bytes, sizeof(bytes), 0, false);
+        return size > 0 ? std::string(bytes, size) : std::string{};
+    };
+    const auto trim_role = [](std::string_view text) {
+        while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\r')) {
+            text.remove_prefix(1);
+        }
+        while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r')) {
+            text.remove_suffix(1);
+        }
+        return text;
+    };
+    struct Turn {
+        int start;
+        int end;
+        std::string role;
+    };
+    std::vector<Turn> turns;
+    const auto collect_newline_turns = [&](std::string_view start_text, std::string_view end_text) {
+        const auto start_tok = boundary(start_text);
+        if (start_tok == LLAMA_TOKEN_NULL) return false;
+        const auto end_tok = boundary(end_text);
+        for (int i = 0; i < length; ++i) {
+            if (prompt[i] != start_tok) continue;
+            std::string header;
+            std::string role;
+            for (int j = i + 1; j < length && header.size() < 24; ++j) {
+                if (llama_vocab_is_control(vocab, prompt[j])) break;
+                header += piece(prompt[j]);
+                const auto nl = header.find('\n');
+                if (nl != std::string::npos) {
+                    role = std::string(trim_role(std::string_view(header.data(), nl)));
+                    break;
+                }
+            }
+            if (role.empty()) continue;
+            int stop = length;
+            for (int k = i + 1; k < length; ++k) {
+                if (end_tok != LLAMA_TOKEN_NULL && prompt[k] == end_tok) {
+                    stop = k + 1;
+                    break;
+                }
+                if (prompt[k] == start_tok) {
+                    stop = k;
+                    break;
+                }
+            }
+            turns.push_back({i, stop, std::move(role)});
+        }
+        return !turns.empty();
+    };
+    const auto collect_llama3_turns = [&]() {
+        const auto start_tok = boundary("<|start_header_id|>");
+        const auto end_hdr = boundary("<|end_header_id|>");
+        if (start_tok == LLAMA_TOKEN_NULL || end_hdr == LLAMA_TOKEN_NULL) return false;
+        const auto eot = boundary("<|eot_id|>");
+        for (int i = 0; i < length; ++i) {
+            if (prompt[i] != start_tok) continue;
+            std::string role;
+            int header_end = -1;
+            for (int j = i + 1; j < std::min(length, i + 16); ++j) {
+                if (prompt[j] == end_hdr) {
+                    header_end = j;
+                    break;
+                }
+                if (llama_vocab_is_control(vocab, prompt[j])) break;
+                role += piece(prompt[j]);
+            }
+            if (header_end < 0) continue;
+            int stop = length;
+            for (int k = header_end + 1; k < length; ++k) {
+                if (eot != LLAMA_TOKEN_NULL && prompt[k] == eot) {
+                    stop = k + 1;
+                    break;
+                }
+                if (prompt[k] == start_tok) {
+                    stop = k;
+                    break;
+                }
+            }
+            turns.push_back({i, stop, std::string(trim_role(role))});
+        }
+        return !turns.empty();
+    };
+
+    if (!collect_newline_turns("<|im_start|>", "<|im_end|>") &&
+        !collect_llama3_turns() &&
+        !collect_newline_turns("<start_of_turn>", "<end_of_turn>")) {
+        return result;
+    }
+    int user_idx = -1;
+    for (int i = static_cast<int>(turns.size()) - 1; i >= 0; --i) {
+        if (turns[i].role == "user") {
+            user_idx = i;
+            break;
+        }
+    }
+    if (user_idx < 0) {
+        return result;
+    }
+    int tool_idx = -1;
+    for (int i = static_cast<int>(turns.size()) - 1; i > user_idx; --i) {
+        if (turns[i].role == "tool" || turns[i].role == "ipython") {
+            tool_idx = i;
+            break;
+        }
+    }
+    if (tool_idx < 0) {
+        const int from_request = length - turns[user_idx].start;
         if (from_request <= chunk / 2) {
             result.tail = std::max(tail, from_request);
         }
         return result;
     }
-    const auto tool_first = result_it.base() - 1;
-    const auto call_it = std::find(std::make_reverse_iterator(tool_first),
-                                   std::make_reverse_iterator(request_first), model);
-    const auto call_first = call_it == std::make_reverse_iterator(request_first) ? tool_first : call_it.base() - 1;
-    const auto tool_end = std::find(tool_first, prompt.end(), end);
-    if (tool_end == prompt.end()) {
-        return result;
+    int call_start = turns[tool_idx].start;
+    for (int i = tool_idx - 1; i > user_idx; --i) {
+        if (turns[i].role == "assistant" || turns[i].role == "model") {
+            call_start = turns[i].start;
+            break;
+        }
     }
-    const int from_call = static_cast<int>(prompt.end() - call_first);
+    const int tool_end = turns[tool_idx].end;
+    const int from_call = length - call_start;
     if (from_call <= chunk / 2) {
         result.tail = from_call;
     }
-    const auto archive_end = prompt.end() - result.tail;
-    const auto request_end = std::find(request_first, tool_first, end);
-    if (request_end != tool_first && request_end < archive_end && request_end + 1 - request_first <= limit / 2) {
-        result.prefix.insert(result.prefix.end(), request_first, request_end + 1);
+    const int archive_end = length - result.tail;
+    const auto & req = turns[user_idx];
+    if (req.end <= turns[tool_idx].start && req.end <= archive_end && req.end - req.start <= limit / 2) {
+        result.prefix.insert(result.prefix.end(), prompt.begin() + req.start, prompt.begin() + req.end);
     }
-    if (call_first < archive_end && tool_end < archive_end &&
-            tool_end + 1 - call_first <= limit - static_cast<int>(result.prefix.size())) {
-        result.prefix.insert(result.prefix.end(), call_first, tool_end + 1);
+    if (call_start < archive_end && tool_end <= archive_end &&
+        tool_end - call_start <= limit - static_cast<int>(result.prefix.size())) {
+        result.prefix.insert(result.prefix.end(), prompt.begin() + call_start, prompt.begin() + tool_end);
     }
     return result;
 }
