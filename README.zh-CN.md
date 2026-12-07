@@ -62,6 +62,15 @@ Linux CPU 版可使用公开的 llama.cpp 源码构建。[用于基准测试的 
 python build.py --llama-source ../llama.cpp
 ~~~
 
+在 Apple Silicon 上使用 Metal 时，请构建单独的运行程序，并在打开现有的 `.photon` 模型包时指定它。
+
+~~~sh
+python build.py --llama-source ../llama.cpp --metal --output .build/photon-core-metal
+./shino-engine chat model.photon --worker .build/photon-core-metal --device gpu
+~~~
+
+默认构建和运行设备仍为 CPU。Metal 可用并不保证所有 GGUF 模型与层级附加权重的组合都能运行。
+
 ## Windows x64 环境准备（CPU）
 
 安装带有 `py` 启动器的 Python 3.12、Git、CMake 3.20 或更高版本，以及 Visual Studio Build Tools 中的“使用 C++ 的桌面开发”工作负载。在 PowerShell 中克隆仓库并构建 Windows 原生程序。
