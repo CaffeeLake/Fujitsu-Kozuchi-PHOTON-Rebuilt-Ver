@@ -144,7 +144,7 @@ def find_sidecar(source,explicit,directories,required_mtp_steps=0):
                 _,info=metadata(path)
             except (ValueError,OSError,TypeError,OverflowError):
                 continue
-            if info["source_sha256"]==source and (required_mtp_steps==0 or info["mtp_steps"]==required_mtp_steps):
+            if info["source_sha256"]==source and info["mtp_steps"]==required_mtp_steps:
                 matched.append((info["training_steps"],path.resolve()))
     if not matched:
         return None
@@ -231,6 +231,9 @@ def convert_source(args,source_path,layout):
             calibration=calibrate(args,source_path,source_hash,sidecar,parity)
         reader,info=metadata(sidecar)
         try:
+            requested_mtp_steps=getattr(args,"mtp_steps",0)
+            if requested_mtp_steps and info["mtp_steps"]!=requested_mtp_steps:
+                raise ValueError("sidecar MTP steps do not match --mtp-steps")
             if info["source_sha256"] != source_hash:
                 raise ValueError("trained PHOTON weights do not match the source GGUF SHA-256")
             validate_weights(reader,info,layout["embedding_shape"][0])
@@ -330,7 +333,7 @@ def main():
     make=commands.add_parser("convert",help="Convert a GGUF into a single .photon file")
     make.add_argument("gguf",type=Path)
     make.add_argument("output",type=Path)
-    make.add_argument("--sidecar",type=Path)
+    make.add_argument("--sidecar",type=Path,help="Explicit hierarchy weights; selecting an MTP sidecar opts in to MTP")
     make.add_argument("--sidecar-dir",type=Path,action="append",default=[])
     make.add_argument("--retrieval-tokens",type=int,choices=range(65),metavar="0–64")
     make.add_argument("--train",type=Path)

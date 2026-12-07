@@ -24,4 +24,7 @@ PHOTON Rebuilt 是参考[市川佑馬博士等人的论文](https://aclanthology
 - [@TKY-27](https://github.com/TKY-27), [PR #12](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/12): reduced HierGen output-buffer reservations and added regression coverage. / HierGenの出力バッファ確保量を削減し、回帰テストを追加。 / 减少 HierGen 输出缓冲区的预留量，并补充回归测试。
 - [@jraw95](https://github.com/jraw95), [PR #13](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/13): improved sidecar calibration with teacher-KL supervision, gain search, and validation rollback. / 教師モデルとのKL損失、ゲイン探索、検証結果に基づく巻き戻しで階層重みの校正を改善。 / 通过教师模型 KL 监督、增益搜索和基于验证结果的回退改进层级权重校准。
 
+- [@jraw95](https://github.com/jraw95), [PR #14](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/14): fixed retrieval-window tail coverage and expanded chat-format handling. / 検索窓の末尾を拾うように修正し、対応チャット形式を拡大。 / 修复检索窗口末尾覆盖并扩展聊天格式支持。
+- [@jraw95](https://github.com/jraw95), [PR #15](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/15): implemented optional in-block MTP verification. / ブロック内MTP検証を任意機能として実装。 / 实现可选的块内 MTP 验证。
+
 [All pull requests / プルリクエスト一覧 / 所有拉取请求](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pulls) · [Changelog / 更新履歴 / 更新日志](CHANGELOG.md)

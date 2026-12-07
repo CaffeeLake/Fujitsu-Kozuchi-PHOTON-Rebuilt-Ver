@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from bundle import inspect as inspect_bundle, resolve as resolve_bundle
-from converter import DEFAULT_WORKER, digest
+from converter import DEFAULT_WORKER, digest, find_sidecar
 
 
 def write_gguf(writer):
@@ -528,7 +528,37 @@ def test_torch_mtp_calibration_if_available():
         )
 
 
+def test_mtp_sidecar_opt_in():
+    with tempfile.TemporaryDirectory() as tmp:
+        case = Path(tmp)
+        source = case / "base.gguf"
+        width, _ = make_synthetic_model(source)
+        vanilla = case / "hierarchy.gguf"
+        speculative = case / "mtp.gguf"
+        make_sidecar(source, speculative, width=width, chunk=8, tail=4, prefix=2,
+                     rank=4, mtp_steps=3, mtp_rank=4)
+        assert find_sidecar(digest(source), None, [case]) is None
+        make_sidecar(source, vanilla, width=width, chunk=8, tail=4, prefix=2,
+                     rank=4, mtp_steps=0)
+        assert find_sidecar(digest(source), None, [case]) == vanilla
+        assert find_sidecar(digest(source), None, [case], 3) == speculative
+        default = case / "default.photon"
+        converter_cmd("convert", source, default, "--sidecar-dir", case)
+        with default.open("rb") as stream:
+            assert "mtp_steps" not in inspect_bundle(stream)[0]["runtime"]["hierarchy"]
+        enabled = case / "enabled.photon"
+        converter_cmd("convert", source, enabled, "--sidecar-dir", case, "--mtp-steps", 3)
+        with enabled.open("rb") as stream:
+            assert inspect_bundle(stream)[0]["runtime"]["hierarchy"]["mtp_steps"] == 3
+        rejected = case / "rejected.photon"
+        fail = converter_cmd("convert", source, rejected, "--sidecar", speculative,
+                             "--mtp-steps", 2, success=False)
+        assert "sidecar MTP steps do not match" in fail.stderr
+        assert not rejected.exists()
+
+
 def main():
+    test_mtp_sidecar_opt_in()
     test_greedy_exactness_across_rollovers()
     test_stochastic_rejection_sampling_kl_zero()
     test_torch_mtp_calibration_if_available()
