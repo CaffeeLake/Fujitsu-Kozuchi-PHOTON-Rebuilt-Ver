@@ -52,6 +52,19 @@ The Linux CPU recipe uses publicly available llama.cpp sources. The [specialized
 
 For the public Inkling sample, build the backend from public sources with the [Linux CUDA setup guide](CUDA.md).
 
+## macOS setup (Apple Silicon CPU)
+
+Install the Xcode Command Line Tools, CMake 3.20 or later, and Python 3.11 or later.
+Follow the Linux setup through the installation of `../llama.cpp/gguf-py` to
+prepare the virtual environment and the pinned llama.cpp source. Then build
+the CPU worker from that source with:
+
+~~~sh
+python build.py --llama-source ../llama.cpp
+~~~
+
+This produces `.build/photon-core` for conversion and chat.
+
 ## Windows x64 setup (CPU)
 
 Install Python 3.12 with the `py` launcher, Git, CMake 3.20 or later, and Visual Studio Build Tools with the Desktop development with C++ workload. In PowerShell, clone the repository and build the same native worker for Windows.

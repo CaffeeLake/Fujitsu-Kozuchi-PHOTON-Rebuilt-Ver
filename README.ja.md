@@ -52,6 +52,14 @@ LinuxのCPU版は公開されているllama.cppからビルドできます。[�
 
 公開サンプル用バックエンドは、[Linux CUDAセットアップ](CUDA.md)の手順で公開ソースからビルドできます。
 
+## macOSでの準備（Apple Silicon CPU）
+
+Xcode Command Line Tools、CMake 3.20以降、Python 3.11以降を用意します。LinuxのCPU手順にある `python -m pip install ../llama.cpp/gguf-py` までを実行し、仮想環境と指定リビジョンのllama.cppを準備します。次のコマンドで、変換とチャットに使うCPUワーカー `.build/photon-core` をビルドします。
+
+~~~sh
+python build.py --llama-source ../llama.cpp
+~~~
+
 ## Windows x64での準備（CPU）
 
 Python 3.12と `py` ランチャー、Git、CMake 3.20以降、Visual Studio Build Toolsの「C++によるデスクトップ開発」をインストールします。PowerShellでリポジトリを取得し、Windows用のネイティブワーカーをビルドします。
