@@ -2,6 +2,11 @@
 
 ## Unreleased / 次回リリース / 未发布
 
+### 外部からの取り込み / External contributions / 外部贡献
+
+[貢献者一覧 / Credits / 致谢](CREDITS.md)
+
+- [PR #1](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/1) 一時ディレクトリがシンボリックリンクの場合のスモークテストを修正。 / Fixed smoke tests for symlinked temporary directories. / 修复临时目录为符号链接时的冒烟测试。
 - [PR #2](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/2) Apple SiliconでCPUビルドに対応。 / Added CPU builds on Apple Silicon. / 支持 Apple Silicon CPU 构建。
 - [PR #3](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/3) 短いコンテキストで自動校正できるよう修正。 / Fixed automatic calibration for short contexts. / 修复短上下文的自动校准。
 - [PR #4](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/4) 読解差を再現する診断を追加（精度修正ではありません）。 / Added a reading diagnostic, not an accuracy fix. / 新增阅读诊断，不涉及精度修复。
