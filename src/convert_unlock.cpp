@@ -24,9 +24,26 @@
 #include <unordered_map>
 #include <vector>
 #include <regex>
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
 
 using json = nlohmann::json;
 namespace fs = std::filesystem;
+
+// The index of the lowest set bit of a nonzero value, on compilers with and without __builtin_ctz.
+static unsigned lowest_bit(uint32_t value) {
+#ifdef _MSC_VER
+    unsigned long index;
+    _BitScanForward(&index, value);
+    return static_cast<unsigned>(index);
+#else
+    return static_cast<unsigned>(__builtin_ctz(value));
+#endif
+}
+
+// Set by --device gpu: the GPU may be any backend's (CUDA first), not CUDA's alone.
+static bool any_gpu = false;
 
 static constexpr const char * format = "inkling2-photon-verified-v4";
 static constexpr const char * hiergen_format = "inkling2-photon-hiergen-v5";
@@ -189,7 +206,15 @@ static Model load_model(const fs::path & path, bool cuda, int gpu_layers = -1) {
                 break;
             }
         }
-        require(devices[0] && llama_supports_gpu_offload(), "PHOTON requires a visible CUDA GPU");
+        // With --device gpu and no CUDA device, take the first other GPU (Vulkan, for one), integrated ones included.
+        for (size_t i = 0; any_gpu && !devices[0] && i < ggml_backend_dev_count(); ++i) {
+            const auto device = ggml_backend_dev_get(i);
+            const auto type = ggml_backend_dev_type(device);
+            if (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) {
+                devices[0] = device;
+            }
+        }
+        require(devices[0] && llama_supports_gpu_offload(), any_gpu ? "PHOTON requires a visible GPU" : "PHOTON requires a visible CUDA GPU");
     }
     params.devices = devices;
     params.n_gpu_layers = cuda ? gpu_layers : 0;
@@ -604,7 +629,7 @@ public:
         const auto score = [&](uint32_t terms) {
             double result = 0;
             while (terms) {
-                const unsigned index = __builtin_ctz(terms);
+                const unsigned index = lowest_bit(terms);
                 result += weights[index];
                 terms &= terms - 1;
             }
@@ -791,7 +816,7 @@ private:
     double record_score(uint32_t terms) const {
         double score = 0;
         while (terms) {
-            const unsigned index = __builtin_ctz(terms);
+            const unsigned index = lowest_bit(terms);
             score += record_weights[index];
             terms &= terms - 1;
         }
@@ -1770,7 +1795,7 @@ static void worker(json config, int context, int threads, bool cuda, bool offlin
         control_token("<|end_message|>"), control_token("<|content_thinking|>"), control_token("<|content_text|>"),
     };
     const int context_limit = std::min(context, llama_model_n_ctx_train(runtime.get()));
-    write_json({{"ready", true}, {"device", cuda ? "cuda" : "cpu"}, {"framed_tools", !portable}});
+    write_json({{"ready", true}, {"device", cuda ? (any_gpu ? "gpu" : "cuda") : "cpu"}, {"framed_tools", !portable}});
     std::string line;
     while (std::getline(std::cin, line)) {
         int budget;
@@ -1976,17 +2001,19 @@ static int worker_main(int argc, char ** argv) {
             llama_backend_free();
         } else if (argc == 5 && std::string(argv[1]) == "run-internal") {
             const std::string device = argv[4];
-            require(device == "cpu" || device == "cuda", "invalid run device");
+            require(device == "cpu" || device == "cuda" || device == "gpu", "invalid run device");
+            any_gpu = device == "gpu";
             llama_backend_init();
             run(receive_bundle_config(), argument(argv[2], 1, 4096),
-                argument(argv[3], 1, 256), device == "cuda");
+                argument(argv[3], 1, 256), device != "cpu");
             llama_backend_free();
         } else if (argc == 5 && std::string(argv[1]) == "serve-internal") {
             const std::string device = argv[4];
-            require(device == "cpu" || device == "cuda", "invalid worker device");
+            require(device == "cpu" || device == "cuda" || device == "gpu", "invalid worker device");
+            any_gpu = device == "gpu";
             llama_backend_init();
             worker(receive_bundle_config(), argument(argv[2], 1, 1048576),
-                   argument(argv[3], 1, 256), device == "cuda");
+                   argument(argv[3], 1, 256), device != "cpu");
             llama_backend_free();
         } else {
             std::cerr << "Use photon.py chat MODEL.photon to start inference.\n";

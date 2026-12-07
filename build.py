@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+import platform
 import subprocess
 import sys
 
@@ -15,9 +16,12 @@ def main():
     layout.add_argument("--engine",type=Path,help="ShinoEngine directory")
     parser.add_argument("--llama-lib",type=Path,help="Directory containing the llama.cpp shared libraries")
     parser.add_argument("--cuda-lib",type=Path,help="Optional CUDA library directory")
+    parser.add_argument("--vulkan",action="store_true",help="Windows: build the worker with llama.cpp's Vulkan backend")
     native_name="photon-core.exe" if os.name=="nt" else "photon-core"
     parser.add_argument("--output",type=Path,default=ROOT/".build"/native_name)
     args=parser.parse_args()
+    if args.vulkan and os.name!="nt":
+        parser.error("--vulkan is for the Windows build; elsewhere build llama.cpp with GGML_VULKAN=ON")
     if args.llama_source is not None:
         headers=args.llama_source.resolve()
         library=args.llama_lib or headers/"build/bin"
@@ -37,8 +41,15 @@ def main():
         if os.name=="nt":
             if binary.suffix.lower()!=".exe":
                 parser.error("Windows output must be an .exe file")
-            build_dir=ROOT/".build/windows"
-            platform_options=["-A","x64"]
+            # Build for the machine Python runs on: x64, or ARM64 (where MSVC's ggml-cpu needs GGML_NATIVE).
+            arm64=platform.machine().upper() in ("ARM64","AARCH64")
+            build_dir=ROOT/".build"/("vk" if args.vulkan else "windows")
+            # Vulkan's shader generator builds in a nested CMake project whose deepest paths are
+            # about 180 characters below the build directory, and MSBuild stops at 260.
+            if args.vulkan and len(str(build_dir))>80:
+                parser.error(f"move the checkout to a shorter path: {build_dir} is too long for the Vulkan build")
+            platform_options=["-A","ARM64" if arm64 else "x64",
+                              f"-DGGML_VULKAN={'ON' if args.vulkan else 'OFF'}",f"-DGGML_NATIVE={'ON' if arm64 else 'OFF'}"]
             worker_name=binary.stem
         else:
             build_dir=ROOT/".build/macos"

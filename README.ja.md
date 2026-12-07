@@ -85,6 +85,19 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device cpu
 
 PyTorchとTransformersは、PyTorchによる校正を使う場合にインストールしてください。ネイティブ校正と変換済みバンドルは上の基本依存関係で動作します。
 
+## Windows ARM64とVulkanでの準備
+
+Windows on ARMでは、Python 3.12とCMakeのARM64版、Visual Studio Build ToolsのC++ ARM64ビルドツールをインストールします。`build.py` は、実行したPythonと同じアーキテクチャ向けにワーカーをビルドします。VulkanでGPUを使う場合は、[Vulkan SDK](https://vulkan.lunarg.com/sdk/home)もインストールし、`--vulkan` を付けます。Vulkan版のビルドは入れ子になったパスがWindowsの260文字の上限に近づくため、`C:\src\PHOTON-Rebuilt` のような短い場所に取得してください。
+
+~~~powershell
+py -3.12 .\build.py --llama-source ..\llama.cpp --vulkan
+py -3.12 .\shino-engine chat .\.photon\model.photon --device gpu
+~~~
+
+`--device gpu` はCUDAのGPUを優先し、なければllama.cppが最初に見つけたほかのGPU（内蔵GPUを含む）を使います。`--device cuda` はCUDAのGPUだけを使います。モダンスタンバイ対応のノートPCでは、画面が消えるとWindowsがGPUのメモリをシステムメモリへ移すため、GPUで動かしている間は画面を消さないでください。
+
+公開Inklingサンプルは、この手順でNVIDIA RTX Spark N1X（Windows 11 ARM64、Vulkan SDK 1.4.363.0）上で49/49層をGPUに載せて動作しました。これは起動と生成の確認で、速度やモデル品質のベンチマークではありません。
+
 ## GGUFを選択して `.photon` に変換する
 
 1. ターミナルで `./shino-engine` を実行します。
@@ -133,7 +146,7 @@ PyTorchとTransformersは、PyTorchによる校正を使う場合にインスト
 | `--output-dir ./models` | 変換後のファイルの保存先を指定 |
 | `--sidecar hierarchy.gguf` | 変換に使う階層追加重みを指定 |
 | `chat ... --prompt "こんにちは" --max-tokens 128` | 1回だけ応答を生成して終了 |
-| `chat ... --device cpu` / `--device cuda` | 推論デバイスを選択 |
+| `chat ... --device cpu` / `--device cuda` / `--device gpu` | 推論デバイスを選択（`gpu`: CUDA、なければVulkanなどほかのGPU） |
 | `chat ... --threads 4 --context 8192` | CPUスレッド数とコンテキスト長の上限を指定 |
 | `chat ... --bundle-cache ./cache` | 推論時の展開キャッシュを指定 |
 | `python3 converter.py inspect model.gguf` | GGUFのアーキテクチャやテンソル情報を表示 |
