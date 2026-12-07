@@ -103,7 +103,7 @@ For the Linux examples below, replace `./shino-engine` with `py -3.12 .\shino-en
 
 Install PyTorch and Transformers only for the Torch calibration backend. The native backend and prebuilt bundles use the base dependencies above.
 
-## Windows ARM64 and Vulkan setup
+## Windows ARM64, Vulkan, and CUDA setup
 
 On Windows on ARM, install the ARM64 builds of Python 3.12 and CMake, and Visual Studio Build Tools with the C++ ARM64 build tools; `build.py` builds the worker for the architecture of the Python that runs it. To run on a GPU through Vulkan, also install the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) and add `--vulkan`. Keep the checkout at a short path such as `C:\src\PHOTON-Rebuilt`: the Vulkan build's nested paths approach Windows' 260-character limit.
 
@@ -115,6 +115,15 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device gpu
 `--device gpu` takes a CUDA GPU first and otherwise the first other GPU that llama.cpp finds, integrated ones included; `--device cuda` takes a CUDA GPU only. On a laptop with Modern Standby, Windows moves the GPU's memory to system memory when the screen turns off, so keep the screen on while the model runs on the GPU.
 
 The public Inkling sample ran this way on an NVIDIA RTX Spark N1X (Windows 11 ARM64, Vulkan SDK 1.4.363.0) with 49/49 layers on the GPU. This is a startup and generation check, not a speed or model-quality benchmark.
+
+To run on an NVIDIA GPU through CUDA instead, install the [CUDA Toolkit](https://developer.nvidia.com/cuda-downloads) after Visual Studio Build Tools, so that its Visual Studio integration is installed, and add `--cuda`. Windows on ARM needs CUDA Toolkit 13.4 or later; use the `arm64` installer. Open a new terminal after the install so that the `CUDA_PATH` variables are set. On ARM64, the build compiles the CUDA kernels for the GPU it finds; this takes several minutes.
+
+~~~powershell
+py -3.12 .\build.py --llama-source ..\llama.cpp --cuda
+py -3.12 .\shino-engine chat .\.photon\model.photon --device cuda
+~~~
+
+The worker loads the CUDA runtime and cuBLAS DLLs from `PATH`, where the CUDA Toolkit installer puts them. On the same RTX Spark N1X with CUDA Toolkit 13.5.1, the public Inkling sample ran with 49/49 layers on the GPU and generated about 49 tokens per second, against about 34 with Vulkan.
 
 ## Select a GGUF and convert it to `.photon`
 

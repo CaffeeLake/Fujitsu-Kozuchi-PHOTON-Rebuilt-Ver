@@ -96,7 +96,7 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device cpu
 
 仅使用 PyTorch 校准后端时才需要安装 PyTorch 和 Transformers。原生校准及预先转换的模型包仅需上述基础依赖。
 
-## Windows ARM64 与 Vulkan 环境准备
+## Windows ARM64、Vulkan 与 CUDA 环境准备
 
 在 Windows on ARM 上，请安装 ARM64 版的 Python 3.12 和 CMake，以及 Visual Studio Build Tools 中的 C++ ARM64 生成工具。`build.py` 会按照运行它的 Python 的架构构建工作程序。如需通过 Vulkan 使用 GPU，还需安装 [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) 并加上 `--vulkan`。Vulkan 构建的嵌套路径接近 Windows 的 260 字符限制，请将仓库放在较短的路径下，例如 `C:\src\PHOTON-Rebuilt`。
 
@@ -108,6 +108,15 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device gpu
 `--device gpu` 优先使用 CUDA GPU，否则使用 llama.cpp 找到的第一个其他 GPU（包括集成 GPU）；`--device cuda` 只使用 CUDA GPU。在支持现代待机的笔记本电脑上，屏幕关闭后 Windows 会把 GPU 的内存移到系统内存，因此在 GPU 上运行模型时请保持屏幕开启。
 
 公开的 Inkling 示例已按此方法在 NVIDIA RTX Spark N1X（Windows 11 ARM64，Vulkan SDK 1.4.363.0）上运行，49/49 层加载到 GPU。这是启动与生成的确认，不是速度或模型质量的基准测试。
+
+如需改用 CUDA 在 NVIDIA GPU 上运行，请在安装 Visual Studio Build Tools 之后安装 [CUDA Toolkit](https://developer.nvidia.com/cuda-downloads)（会同时安装 Visual Studio 集成），并加上 `--cuda`。Windows on ARM 需要 CUDA Toolkit 13.4 或更高版本，请使用 `arm64` 安装程序。安装后请打开新的终端，以便设置 `CUDA_PATH` 等环境变量。在 ARM64 上，构建会为找到的 GPU 编译 CUDA 内核，需要几分钟。
+
+~~~powershell
+py -3.12 .\build.py --llama-source ..\llama.cpp --cuda
+py -3.12 .\shino-engine chat .\.photon\model.photon --device cuda
+~~~
+
+工作程序从 `PATH` 加载 CUDA 运行时和 cuBLAS 的 DLL（CUDA Toolkit 安装程序会将其加入 `PATH`）。在同一台 RTX Spark N1X 上使用 CUDA Toolkit 13.5.1 时，公开的 Inkling 示例 49/49 层加载到 GPU，生成速度约为每秒 49 个词元（Vulkan 约为 34 个）。
 
 ## 选择 GGUF 并转换为 `.photon`
 
