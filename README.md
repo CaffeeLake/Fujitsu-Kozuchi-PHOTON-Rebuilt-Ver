@@ -5,7 +5,7 @@ Dr. Yuma Ichikawa of Fujitsu's Artificial Intelligence Research Institute grante
 PHOTON Rebuilt was independently implemented using the published PHOTON paper as a reference.  
 This is an unofficial implementation, not an official Fujitsu project.
 
-[日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+[日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Changelog](CHANGELOG.md)
 
 PHOTON Rebuilt converts compatible GGUF text models into `.photon` bundles for local inference with PHOTON HierGen. **Shino Engine** is the runtime that runs these bundles. A bundle contains the original model weights, hierarchy weights, and runtime configuration. The original weights are stored byte for byte.
 
