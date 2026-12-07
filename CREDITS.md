@@ -17,5 +17,7 @@ PHOTON Rebuilt 是参考[市川佑馬博士等人的论文](https://aclanthology
 - [@Nicolas0315](https://github.com/Nicolas0315), [PR #2](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/2): Apple Silicon CPU build and setup instructions. / Apple Silicon向けCPUビルドと導入手順。 / Apple Silicon CPU 构建及安装说明。
 - [@Nicolas0315](https://github.com/Nicolas0315), [PR #3](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/3): token-budget-aware automatic calibration samples. / トークン上限に収まる自動校正サンプル。 / 自动调整校准样本以适应令牌上限。
 - [@Nicolas0315](https://github.com/Nicolas0315), [PR #4](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/4): paired reading diagnostic for the base GGUF and HierGen. / 元GGUFとHierGenを比較する読解診断。 / 比较原始 GGUF 和 HierGen 的阅读诊断。
+- [@yuuna](https://github.com/yuuna), [PR #5](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/5): Windows ARM64 builds and Vulkan inference. / Windows ARM64ビルドとVulkan推論。 / Windows ARM64 构建与 Vulkan 推理。
+- [@Nicolas0315](https://github.com/Nicolas0315), [PR #6](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/6): diagnostic for early termination at the 64-token boundary. / 64トークン境界での早期終了の診断。 / 64 token 边界提前结束的诊断。
 
 [All pull requests / プルリクエスト一覧 / 所有拉取请求](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pulls) · [Changelog / 更新履歴 / 更新日志](CHANGELOG.md)
