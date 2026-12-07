@@ -19,5 +19,9 @@ PHOTON Rebuilt 是参考[市川佑馬博士等人的论文](https://aclanthology
 - [@Nicolas0315](https://github.com/Nicolas0315), [PR #4](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/4): paired reading diagnostic for the base GGUF and HierGen. / 元GGUFとHierGenを比較する読解診断。 / 比较原始 GGUF 和 HierGen 的阅读诊断。
 - [@yuuna](https://github.com/yuuna), [PR #5](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/5): Windows ARM64 builds and Vulkan inference. / Windows ARM64ビルドとVulkan推論。 / Windows ARM64 构建与 Vulkan 推理。
 - [@Nicolas0315](https://github.com/Nicolas0315), [PR #6](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/6): diagnostic for early termination at the 64-token boundary. / 64トークン境界での早期終了の診断。 / 64 token 边界提前结束的诊断。
+- [@chriskzy](https://github.com/chriskzy), [PR #8](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/8): documented the native GGUF compatibility check. / ネイティブGGUFの事前互換性チェック手順を追記。 / 补充原生 GGUF 兼容性预检查说明。
+- [@chriskzy](https://github.com/chriskzy), [PR #9](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/9): added opt-in Metal builds for Apple Silicon. / Apple Siliconで任意のMetalビルドに対応。 / 为 Apple Silicon 新增可选的 Metal 构建。
+- [@TKY-27](https://github.com/TKY-27), [PR #12](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/12): reduced HierGen output-buffer reservations and added regression coverage. / HierGenの出力バッファ確保量を削減し、回帰テストを追加。 / 减少 HierGen 输出缓冲区的预留量，并补充回归测试。
+- [@jraw95](https://github.com/jraw95), [PR #13](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/13): improved sidecar calibration with teacher-KL supervision, gain search, and validation rollback. / 教師モデルとのKL損失、ゲイン探索、検証結果に基づく巻き戻しで階層重みの校正を改善。 / 通过教师模型 KL 监督、增益搜索和基于验证结果的回退改进层级权重校准。
 
 [All pull requests / プルリクエスト一覧 / 所有拉取请求](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pulls) · [Changelog / 更新履歴 / 更新日志](CHANGELOG.md)
