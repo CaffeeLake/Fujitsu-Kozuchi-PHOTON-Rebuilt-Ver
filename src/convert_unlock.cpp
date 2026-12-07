@@ -379,11 +379,12 @@ static Model load_model(const fs::path & path, const GpuOptions & options = {}) 
             std::copy(weights.begin(), weights.end(), tensor_split.begin());
             params.tensor_split = tensor_split.data();
         }
-        devices.push_back(nullptr);
-        params.devices = devices.data();
         params.split_mode = options.split_mode;
         params.main_gpu = options.main_gpu;
     }
+    // An explicit empty device list keeps CPU mode from auto-selecting GPUs.
+    devices.push_back(nullptr);
+    params.devices = devices.data();
     params.n_gpu_layers = options.gpu ? options.gpu_layers : 0;
     params.load_mode = LLAMA_LOAD_MODE_MMAP;
     params.use_extra_bufts = false;
@@ -394,8 +395,9 @@ static Model load_model(const fs::path & path, const GpuOptions & options = {}) 
 
 class Session {
 public:
-    Session(llama_model * model, int limit, int threads, bool embeddings = true, int rollback = 0,
-            bool compact_kv = false, ggml_backend_sched_eval_callback callback = nullptr, void * callback_data = nullptr)
+    Session(llama_model * model, int limit, int threads, bool embeddings = true, uint32_t max_outputs = 0,
+            int rollback = 0, bool compact_kv = false, ggml_backend_sched_eval_callback callback = nullptr,
+            void * callback_data = nullptr)
         : ctx(nullptr, llama_free), batch(nullptr, llama_batch_ext_free) {
         width = llama_model_n_embd_inp(model);
         use_projected_hidden = embeddings && llama_model_n_embd_out(model) != width;
@@ -404,6 +406,7 @@ public:
         params.n_ctx = limit;
         params.n_batch = std::min(limit, 256);
         params.n_ubatch = params.n_batch;
+        params.n_outputs_max = max_outputs;
         params.n_threads = params.n_threads_batch = threads;
         params.n_rs_seq = rollback;
         if (compact_kv) {
@@ -1256,13 +1259,13 @@ static json full_context(llama_model * model, const std::vector<llama_token> & p
         target.reset();
         const int limit = static_cast<int>(prompt.size()) + room;
         try {
-            target = std::make_unique<Session>(model, limit, threads, false, snapshots, compact_kv);
+            target = std::make_unique<Session>(model, limit, threads, false, 0, snapshots, compact_kv);
         } catch (const std::runtime_error &) {
             if (compact_kv) {
                 throw;
             }
             compact_kv = true;
-            target = std::make_unique<Session>(model, limit, threads, false, snapshots, compact_kv);
+            target = std::make_unique<Session>(model, limit, threads, false, 0, snapshots, compact_kv);
         }
         const auto before_prefill = Clock::now();
         target->append(prompt.data(), prompt.size());
@@ -1729,7 +1732,7 @@ public:
             }
             return true;
         };
-        Session tokens(model.get(), prompt.size(), threads, false, 0, false,
+        Session tokens(model.get(), prompt.size(), threads, false, 0, 0, false,
                        layer_states ? +capture : nullptr, &layer_outputs);
         tokens.append(prompt.data(), prompt.size());
         RetrofitHierarchy::Rows embeddings;
@@ -2050,7 +2053,7 @@ static void worker(json config, int context, int threads, GpuOptions options, bo
                     }
                     return true;
                 };
-                Session session(runtime.get(), tokens.size() - 1, threads, false, 0, false, +capture, &normalized);
+                Session session(runtime.get(), tokens.size() - 1, threads, false, 0, 0, false, +capture, &normalized);
                 write_json({{"rows", session.teacher_rows(
                     {tokens.begin(), tokens.end() - 1}, positions, vocabulary, normalized)}});
                 continue;
