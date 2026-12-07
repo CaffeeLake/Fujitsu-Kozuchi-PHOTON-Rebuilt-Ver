@@ -24,7 +24,7 @@ PHOTON Rebuilt 将兼容的 GGUF 文本模型转换为 `.photon` 模型包，以
 安装 Git、CMake 3.20 或更高版本、包含 `gcc` 和 `g++` 的 C/C++17 工具链，以及支持 `venv` 的 Python 3.11 或更高版本。克隆仓库后，使用同一版本的 llama.cpp 构建转换器和 Shino Engine 共用的原生程序。
 
 ~~~sh
-git clone https://github.com/kiyo2010/PHOTON-Rebuilt.git
+git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHOTON-Rebuilt
 cd PHOTON-Rebuilt
 python3 -m venv ../photon-venv
 . ../photon-venv/bin/activate
@@ -50,7 +50,7 @@ Linux CPU 版可使用公开的 llama.cpp 源码构建。Inkling 专用 CUDA 程
 安装带有 `py` 启动器的 Python 3.12、Git、CMake 3.20 或更高版本，以及 Visual Studio Build Tools 中的“使用 C++ 的桌面开发”工作负载。在 PowerShell 中克隆仓库并构建 Windows 原生程序。
 
 ~~~powershell
-git clone https://github.com/kiyo2010/PHOTON-Rebuilt.git
+git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHOTON-Rebuilt
 Set-Location PHOTON-Rebuilt
 py -3.12 -m pip install numpy jinja2
 git clone https://github.com/ggml-org/llama.cpp.git ..\llama.cpp
@@ -130,8 +130,6 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device cpu
 ## 下载 PHOTON 模型（示例）
 
 [Kiyo1130/Inkling2-mini-unlock-PHOTON](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON)
-
-[下载 .photon 示例模型](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON/resolve/2ec9eafd5b874f24dae53cf8dd03f610219ac406/Inkling2-mini-unlock-PHOTON.photon?download=true) · [SHA-256 校验和](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON/resolve/2ec9eafd5b874f24dae53cf8dd03f610219ac406/SHA256SUMS)
 
 下载无需登录 Hugging Face。运行此示例需要单独获取与 Inkling 兼容的 Shino Engine 后端。
 
