@@ -241,7 +241,7 @@ def convert_source(args,source_path,layout):
                              and get(reader,"general.architecture")=="inkling2_photon")
         finally:
             del reader  # Windows cannot remove a calibration file while it is mapped.
-        retrieval=args.retrieval_tokens if args.retrieval_tokens is not None else 0 if calibration else 32
+        retrieval=args.retrieval_tokens if args.retrieval_tokens is not None else 32
         hierarchy={k:v for k,v in info.items() if k not in ("rank","mtp_rank") and (k!="mtp_steps" or v>0)}
         hierarchy.update(weights=str(sidecar),retrieval_tokens=retrieval,
                          tool_context_tokens=768 if inkling_profile else 0,

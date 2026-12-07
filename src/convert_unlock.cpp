@@ -962,6 +962,19 @@ public:
 
     json restored() const { return restored_ranges; }
 
+    std::pair<int, int> user_header_range() const {
+        const auto & s = span();
+        if (s.kind != UserSpan::Kind::chatml &&
+            s.kind != UserSpan::Kind::llama3 &&
+            s.kind != UserSpan::Kind::gemma) {
+            return {0, 0};
+        }
+        if (s.content_start <= s.turn_start || s.content_start - s.turn_start > 16) {
+            return {0, 0};
+        }
+        return {s.turn_start, s.content_start};
+    }
+
     int last_instruction_start(int maximum) const {
         const int end = static_cast<int>(prompt.size());
         const int lower = std::max(0, end - maximum);
@@ -1092,7 +1105,8 @@ public:
             remaining -= record.end - record.start;
             selected.push_back(found);
         }
-        if (selected.size() < 2 && std::none_of(records.begin(),records.end(),
+        if (selected.size() < (s.kind == UserSpan::Kind::inkling ? 2u : 1u) &&
+            std::none_of(records.begin(),records.end(),
                 [](const Record & record) { return record.excluded; })) {
             auto legacy = retrieve_diverse(old_end);
             if (legacy.empty() && !selected.empty()) {
@@ -1518,9 +1532,26 @@ private:
         }
         for (size_t i = 0; i < query.size(); ++i)
             record_weights[i] = std::log1p(double(query_start - begin) / (1.0 + counts[i]));
+        std::vector<std::pair<int,int>> candidates;
+        candidates.reserve(lines.size());
+        const int max_rec = std::max(4, 2 * limit);
+        const int step_rec = std::max(4, limit);
         for (const auto & line : lines) {
+            const auto [la, lb] = line;
+            if (lb > query_start || lb - la < 3) continue;
+            if (lb - la <= max_rec) {
+                candidates.push_back({la, lb});
+            } else {
+                for (int s = la; s < lb; s += step_rec) {
+                    const int e = std::min(lb, s + max_rec);
+                    if (e - s >= 3) candidates.push_back({s, e});
+                    if (e == lb) break;
+                }
+            }
+        }
+        for (const auto & line : candidates) {
             const auto [a,b] = line;
-            if (b > query_start || b-a < 3 || b-a > 2*limit ||
+            if (b > query_start || b-a < 3 || b-a > max_rec ||
                 std::any_of(prompt.begin()+a,prompt.begin()+b,[&](llama_token token) {
                     return llama_vocab_is_control(vocab,token);
                 })) continue;
