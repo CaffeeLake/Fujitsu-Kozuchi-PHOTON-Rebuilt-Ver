@@ -108,17 +108,22 @@ def main():
             sidecar=case/"extra.gguf"
             bundle=case/"model.photon"
             # A short context exercises tokenizer-aware sizing of the automatic corpus.
-            model(source,architecture,context=128 if architecture=="qwen2" else 1024)
+            model(source,architecture,context=128 if architecture=="qwen2" else 2048)
             test_sidecar(source,sidecar)
             assert json.loads(cmd("inspect",source).stdout)["architecture"]==architecture
             cmd("convert",source,bundle)
             with bundle.open("rb") as stream:
                 original=inspect(stream)[0]["runtime"]
             assert original["source"]["architecture"]==architecture
+            prompt="Read this inventory note and state which package arrived."
+            if architecture=="llama":
+                prompt*=24  # Cross a full batch of 128 coarse states.
             output=json.loads(cmd("run",bundle,"--max-tokens",4,
                 "--bundle-cache",case/"cache",
-                input="Read this inventory note and state which package arrived.").stdout)
+                input=prompt).stdout)
             assert output["mode"]=="hiergen" and output["prefill_chunks"]>1
+            if architecture=="llama":
+                assert output["prefill_chunks"]>128
             assert len(output["tokens"])>0
             cmd("convert",source,bundle,success=False)
             auto=case/"autopack"

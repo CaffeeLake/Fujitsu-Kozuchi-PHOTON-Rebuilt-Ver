@@ -277,12 +277,13 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
     // Its first archived block then has the same alignment as a fresh prefill.
     const int transition_tail = complete == 0 && tail + budget >= chunk ? hierarchy.prompt_tail : 0;
     const int rolling_tail = tools.empty() ? hierarchy.prompt_tail : 0;
-    Session coarse(model, std::max(1, complete + (tail + budget + transition_tail) / chunk), threads);
+    // Both sessions request only the last output row, including during batched prefill.
+    Session coarse(model, std::max(1, complete + (tail + budget + transition_tail) / chunk), threads, true, 1);
     const int legacy_bound = chunk + hierarchy.prefix + hierarchy.retrieval_tokens
                              + hierarchy.tool_context_tokens + hierarchy.active_turn_tokens;
     const int bound = std::max(legacy_bound, chunk + rolling_tail + hierarchy.prefix +
                                           rolling_tail + 4 * hierarchy.retrieval_tokens);
-    Session local(model, bound, threads, false);
+    Session local(model, bound, threads, false, 1);
     const auto before_prefill = Clock::now();
     ResponsePrefix response(std::move(starts));
     PromptRecall recall(vocab, prompt, tools.empty() ? hierarchy.retrieval_tokens : 0);
