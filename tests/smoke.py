@@ -135,7 +135,7 @@ def main():
             assert packaged["calibration"]["train_examples"]==8
             assert packaged["calibration"]["validation_examples"]==4
             assert "Shino Engine>" not in result.stdout
-            assert list(auto.iterdir())==[packed]
+            assert list(auto.resolve().iterdir())==[packed]
             cache=auto/"unpacked"
             chat=[sys.executable,str(ROOT/"shino-engine"),"chat"]
             p=subprocess.run([*chat,str(packed),
