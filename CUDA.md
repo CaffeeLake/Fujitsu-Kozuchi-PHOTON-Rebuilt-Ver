@@ -42,6 +42,8 @@ python build.py --llama-source ../llama.cpp \
 ./shino-engine chat /path/to/Inkling2-mini-unlock-PHOTON.photon --device cuda --context 4096
 ```
 
+With multiple CUDA GPUs, `--device cuda` uses all visible devices and splits the model by layer, weighted by free memory. Loop-expanded models are split over their physical blocks so every GPU receives weights. Use `./shino-engine devices` to inspect what the worker can see. To pin the model to one GPU, add `--split-mode none --main-gpu N`; to override the automatic split, add `--tensor-split W0,W1`. Set `CUDA_VISIBLE_DEVICES` to restrict the visible GPUs.
+
 ## Validation / 実機確認
 
 - Ubuntu 26.04.1 x86-64 / RTX 5090 32 GB / NVIDIA driver 595.99.02 / CUDA Toolkit 13.0.2. The test host required a local CUDA header compatibility adjustment for glibc 2.43; no toolkit files are distributed here.

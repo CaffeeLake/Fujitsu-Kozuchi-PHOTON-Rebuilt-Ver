@@ -54,6 +54,22 @@ The Linux CPU recipe uses publicly available llama.cpp sources. The [specialized
 
 For the public Inkling sample, build the backend from public sources with the [Linux CUDA setup guide](CUDA.md).
 
+## Multiple GPUs
+
+With `--device cuda`, Shino Engine uses every CUDA GPU that the native backend can see and splits the model across them by layer. The default split is weighted by free memory, so mixed-capacity systems work without extra flags. Models whose loop layers expand the logical layer count are split over their physical blocks, so the weights still reach every GPU. Set `CUDA_VISIBLE_DEVICES` before launch to restrict the visible GPUs.
+
+~~~sh
+./shino-engine devices
+./shino-engine chat model.photon --device cuda
+./shino-engine chat model.photon --device cuda --split-mode none --main-gpu 1
+~~~
+
+- `devices` lists the inference backends and GPUs detected by the native worker.
+- `--gpu-layers N` offloads only N layers to the GPUs. The default is all layers.
+- `--split-mode layer|none` selects the multi-GPU strategy. `layer` is the safe default; `none` keeps the whole model on one GPU.
+- `--main-gpu N` selects the GPU used by `--split-mode none`.
+- `--tensor-split W0,W1` overrides the automatic weighting (advanced). Values follow llama.cpp's logical layer count, which loop models expand, so the automatic split is usually better.
+
 ## macOS setup (Apple Silicon CPU)
 
 Install the Xcode Command Line Tools, CMake 3.20 or later, and Python 3.11 or later.
@@ -171,8 +187,11 @@ On first launch, the engine verifies the weights and extracts them to `.photon/b
 | `--output model.photon` | Name the converted file |
 | `--output-dir ./models` | Set the conversion output directory |
 | `--sidecar hierarchy.gguf` | Choose hierarchy weights for conversion |
+| `./shino-engine devices` | List the detected inference devices and GPUs |
 | `chat ... --prompt "Hello" --max-tokens 128` | Generate one reply and exit |
 | `chat ... --device cpu` / `--device cuda` / `--device gpu` | Select the inference device (`gpu`: CUDA, else another GPU such as Vulkan) |
+| `chat ... --device cuda --tensor-split W0,W1` | Override the automatic multi-GPU weights (advanced) |
+| `chat ... --device cuda --split-mode none --main-gpu 1` | Pin the model to one GPU |
 | `chat ... --threads 4 --context 8192` | Set CPU threads and the context limit |
 | `chat ... --bundle-cache ./cache` | Choose an extraction cache |
 | `python3 converter.py inspect model.gguf` | Show the GGUF architecture and tensor metadata |

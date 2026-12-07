@@ -195,29 +195,196 @@ private:
 
 using Model = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
 
-static Model load_model(const fs::path & path, bool cuda, int gpu_layers = -1) {
-    auto params = llama_model_default_params();
-    ggml_backend_dev_t devices[] = {nullptr, nullptr};
-    if (cuda) {
-        for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
-            const auto device = ggml_backend_dev_get(i);
-            if (std::string(ggml_backend_dev_name(device)).rfind("CUDA", 0) == 0) {
-                devices[0] = device;
-                break;
-            }
+struct GpuOptions {
+    bool gpu = false;
+    int gpu_layers = -1;
+    int main_gpu = 0;
+    llama_split_mode split_mode = LLAMA_SPLIT_MODE_LAYER;
+    bool tensor_split_set = false;
+    std::vector<float> tensor_split;
+};
+
+static std::vector<ggml_backend_dev_t> cuda_devices() {
+    std::vector<ggml_backend_dev_t> devices;
+    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+        const auto device = ggml_backend_dev_get(i);
+        if (std::string(ggml_backend_dev_name(device)).rfind("CUDA", 0) == 0) {
+            devices.push_back(device);
         }
-        // With --device gpu and no CUDA device, take the first other GPU (Vulkan, for one), integrated ones included.
-        for (size_t i = 0; any_gpu && !devices[0] && i < ggml_backend_dev_count(); ++i) {
-            const auto device = ggml_backend_dev_get(i);
-            const auto type = ggml_backend_dev_type(device);
-            if (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) {
-                devices[0] = device;
-            }
-        }
-        require(devices[0] && llama_supports_gpu_offload(), any_gpu ? "PHOTON requires a visible GPU" : "PHOTON requires a visible CUDA GPU");
     }
-    params.devices = devices;
-    params.n_gpu_layers = cuda ? gpu_layers : 0;
+    return devices;
+}
+
+struct ModelLayout {
+    int physical_layers = 0;
+    int logical_layers = 0;
+    std::vector<size_t> layer_bytes;
+    size_t output_bytes = 0;
+};
+
+static size_t tensor_bytes(const gguf_context * header, int64_t index) {
+    const auto * shape = gguf_get_tensor_ne(header, index);
+    return ggml_row_size(gguf_get_tensor_type(header, index), shape[0]) *
+        static_cast<size_t>(shape[1]) * static_cast<size_t>(shape[2]) * static_cast<size_t>(shape[3]);
+}
+
+// Read the tensor sizes needed to place physical layers on the visible GPUs.
+static ModelLayout model_layout(const fs::path & path) {
+    std::unique_ptr<gguf_context, decltype(&gguf_free)> header(
+        gguf_init_from_file(path.u8string().c_str(), {true, nullptr}), gguf_free);
+    require(bool(header), "could not read GGUF metadata");
+    const auto architecture_key = gguf_find_key(header.get(), "general.architecture");
+    require(architecture_key >= 0 && gguf_get_kv_type(header.get(), architecture_key) == GGUF_TYPE_STRING,
+            "missing GGUF architecture");
+    const std::string architecture = gguf_get_val_str(header.get(), architecture_key);
+    const auto count_key = gguf_find_key(header.get(), (architecture + ".block_count").c_str());
+    require(count_key >= 0 && gguf_get_kv_type(header.get(), count_key) == GGUF_TYPE_UINT32,
+            "missing GGUF block count");
+    const int physical = static_cast<int>(gguf_get_val_u32(header.get(), count_key));
+    require(physical > 0 && physical <= 4096, "invalid GGUF block count");
+    ModelLayout layout;
+    layout.physical_layers = physical;
+    layout.logical_layers = physical;
+    if (architecture == "inkling2_loop") {
+        // The loop architecture repeats a core of physical blocks as extra cache slots.
+        uint32_t passes = 0, begin = 0, end = 0;
+        const auto loop_value = [&](const char * suffix, uint32_t & value) {
+            const auto key = gguf_find_key(header.get(), (architecture + suffix).c_str());
+            if (key < 0) return false;
+            require(gguf_get_kv_type(header.get(), key) == GGUF_TYPE_UINT32,
+                    "invalid GGUF loop metadata");
+            value = gguf_get_val_u32(header.get(), key);
+            return true;
+        };
+        require(loop_value(".loop.count", passes) && loop_value(".loop.start", begin) &&
+                    loop_value(".loop.end", end) && passes >= 1 && begin < end &&
+                    end <= static_cast<uint32_t>(physical),
+                "invalid GGUF loop metadata");
+        layout.logical_layers = physical + static_cast<int>((passes - 1) * (end - begin));
+    }
+    layout.layer_bytes.assign(physical, 0);
+    for (int64_t index = 0; index < gguf_get_n_tensors(header.get()); ++index) {
+        const char * name = gguf_get_tensor_name(header.get(), index);
+        if (name == nullptr) continue;
+        const size_t bytes = tensor_bytes(header.get(), index);
+        if (std::strncmp(name, "blk.", 4) == 0) {
+            char * stop = nullptr;
+            const long layer = std::strtol(name + 4, &stop, 10);
+            if (stop != name + 4 && *stop == '.' && layer >= 0 && layer < physical) {
+                layout.layer_bytes[static_cast<size_t>(layer)] += bytes;
+            }
+        } else if (std::strncmp(name, "token_embd", 10) != 0 &&
+                   std::strncmp(name, "per_layer_token_embd", 20) != 0) {
+            // llama.cpp keeps the input embedding on the CPU and the output on the last GPU.
+            layout.output_bytes += bytes;
+        }
+    }
+    return layout;
+}
+
+// llama.cpp splits logical layers, but loop architectures expand a few physical
+// blocks into many logical cache slots. A plain free-memory split would put
+// every weight tensor on the first GPU, so pick a physical layer boundary that
+// fits the visible GPU memory instead.
+static std::vector<float> automatic_tensor_split(const ModelLayout & layout,
+                                                 const std::vector<ggml_backend_dev_t> & devices) {
+    const size_t count = devices.size();
+    const int layers = layout.physical_layers;
+    constexpr double reserve = 512.0 * 1024 * 1024;
+    std::vector<double> usable(count);
+    for (size_t i = 0; i < count; ++i) {
+        ggml_backend_dev_props props{};
+        ggml_backend_dev_get_props(devices[i], &props);
+        usable[i] = std::max(static_cast<double>(props.memory_free) - reserve, 1.0);
+    }
+    std::vector<double> prefix(layers + 1, 0.0);
+    for (int i = 0; i < layers; ++i) {
+        prefix[i + 1] = prefix[i] + static_cast<double>(layout.layer_bytes[i]);
+    }
+    const auto group_bytes = [&](size_t device, int begin, int end) {
+        return prefix[end] - prefix[begin] +
+            (device + 1 == count ? static_cast<double>(layout.output_bytes) : 0.0);
+    };
+    const double unset = std::numeric_limits<double>::lowest();
+    std::vector<std::vector<double>> best(count + 1, std::vector<double>(layers + 1, unset));
+    std::vector<std::vector<int>> cut(count + 1, std::vector<int>(layers + 1, -1));
+    best[0][0] = std::numeric_limits<double>::max();
+    for (size_t device = 1; device <= count; ++device) {
+        for (int end = 0; end <= layers; ++end) {
+            for (int begin = 0; begin <= end; ++begin) {
+                if (best[device - 1][begin] == unset) continue;
+                const double score = std::min(best[device - 1][begin],
+                    usable[device - 1] - group_bytes(device - 1, begin, end));
+                if (score > best[device][end]) {
+                    best[device][end] = score;
+                    cut[device][end] = begin;
+                }
+            }
+        }
+    }
+    std::vector<int> ends(count, 0);
+    int end = layers;
+    for (size_t device = count; device > 0; --device) {
+        ends[device - 1] = end;
+        end = cut[device][end];
+    }
+    require(end == 0, "could not split the model across the visible GPUs");
+    const double active = layout.logical_layers + 1.0;
+    std::vector<float> weights(count, 0.0f);
+    double previous = 0.0;
+    for (size_t device = 0; device + 1 < count; ++device) {
+        const double boundary = ends[device] / active;
+        weights[device] = static_cast<float>(boundary - previous);
+        previous = boundary;
+    }
+    weights[count - 1] = static_cast<float>(1.0 - previous);
+    return weights;
+}
+
+static Model load_model(const fs::path & path, const GpuOptions & options = {}) {
+    auto params = llama_model_default_params();
+    std::vector<ggml_backend_dev_t> devices;
+    std::vector<float> tensor_split;
+    if (options.gpu) {
+        devices = cuda_devices();
+        if (devices.empty() && any_gpu) {
+            // With --device gpu and no CUDA device, take the first other GPU (Vulkan, for one), integrated ones included.
+            ggml_backend_dev_t fallback = nullptr;
+            for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+                const auto device = ggml_backend_dev_get(i);
+                const auto type = ggml_backend_dev_type(device);
+                if (type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) {
+                    fallback = device;
+                    break;
+                }
+            }
+            if (fallback) devices.push_back(fallback);
+        }
+        require(!devices.empty() && llama_supports_gpu_offload(),
+                any_gpu ? "PHOTON requires a visible GPU" : "PHOTON requires a visible CUDA GPU");
+        require(!options.tensor_split_set || options.tensor_split.size() <= devices.size(),
+                "tensor split has more weights than visible GPUs");
+        std::vector<float> weights = options.tensor_split;
+        if (!options.tensor_split_set && options.gpu_layers == -1 &&
+            options.split_mode == LLAMA_SPLIT_MODE_LAYER && devices.size() >= 2) {
+            const ModelLayout layout = model_layout(path);
+            // Standard layer stacks use llama.cpp's own free-memory split.
+            if (layout.logical_layers != layout.physical_layers) {
+                weights = automatic_tensor_split(layout, devices);
+            }
+        }
+        if (!weights.empty()) {
+            // llama.cpp borrows llama_max_devices() values, including zero padding.
+            tensor_split.assign(llama_max_devices(), 0.0f);
+            std::copy(weights.begin(), weights.end(), tensor_split.begin());
+            params.tensor_split = tensor_split.data();
+        }
+        devices.push_back(nullptr);
+        params.devices = devices.data();
+        params.split_mode = options.split_mode;
+        params.main_gpu = options.main_gpu;
+    }
+    params.n_gpu_layers = options.gpu ? options.gpu_layers : 0;
     params.load_mode = LLAMA_LOAD_MODE_MMAP;
     params.use_extra_bufts = false;
     Model model(llama_model_load_from_file(path.u8string().c_str(), params), llama_model_free);
@@ -1316,10 +1483,10 @@ static std::vector<llama_token> tokenize(llama_model * model, const std::string 
 
 class Runtime {
 public:
-    explicit Runtime(json config, bool cuda = false, int gpu_layers = -1)
+    explicit Runtime(json config, const GpuOptions & options = {})
         : manifest(std::move(config)), weights(fs::u8path(manifest.at("source").at("path").get<std::string>()),
                                                   manifest.at("format") == portable_format),
-          model(load_checked(cuda, gpu_layers)) {
+          model(load_checked(options)) {
         const auto & version = manifest.at("format");
         if (version == hiergen_format || version == portable_format ||
             version == retrofit_format || version == retrofit_pooling_format ||
@@ -1591,9 +1758,9 @@ public:
     }
 
 private:
-    Model load_checked(bool cuda, int gpu_layers) {
+    Model load_checked(const GpuOptions & options) {
         require(weights.identity == manifest.at("source"), "source GGUF metadata changed");
-        Model loaded = load_model(weights.path, cuda, gpu_layers);
+        Model loaded = load_model(weights.path, options);
         const bool projected = manifest.contains("compatibility") &&
             manifest.at("compatibility").value("hidden_interface", "direct") == "backend-result";
         require(llama_model_n_embd_inp(loaded.get()) == weights.width &&
@@ -1613,9 +1780,35 @@ static void write_json(const json & value) {
     std::cout << value.dump(-1, ' ', false, json::error_handler_t::replace) << std::endl;
 }
 
+static void list_devices() {
+    json devices = json::array();
+    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+        const auto device = ggml_backend_dev_get(i);
+        ggml_backend_dev_props props{};
+        ggml_backend_dev_get_props(device, &props);
+        const char * type = "meta";
+        switch (ggml_backend_dev_type(device)) {
+            case GGML_BACKEND_DEVICE_TYPE_CPU:   type = "cpu";   break;
+            case GGML_BACKEND_DEVICE_TYPE_GPU:   type = "gpu";   break;
+            case GGML_BACKEND_DEVICE_TYPE_IGPU:  type = "igpu";  break;
+            case GGML_BACKEND_DEVICE_TYPE_ACCEL: type = "accel"; break;
+            case GGML_BACKEND_DEVICE_TYPE_META:  break;
+        }
+        devices.push_back({{"index", i},
+                           {"name", ggml_backend_dev_name(device)},
+                           {"description", ggml_backend_dev_description(device)},
+                           {"type", type},
+                           {"memory_free", props.memory_free},
+                           {"memory_total", props.memory_total}});
+    }
+    write_json({{"devices", devices},
+                {"cuda", !cuda_devices().empty()},
+                {"gpu_offload", llama_supports_gpu_offload()}});
+}
+
 static void check_portable(const char * path) {
     Weights weights(fs::u8path(path), true);
-    const auto model = load_model(weights.path, false);
+    const auto model = load_model(weights.path);
     require(llama_model_has_decoder(model.get()) && !llama_model_has_encoder(model.get()) &&
                 !llama_model_is_diffusion(model.get()),
             "PHOTON HierGen requires an autoregressive text decoder");
@@ -1683,9 +1876,9 @@ static void check_portable(const char * path) {
                 {"context",llama_model_n_ctx_train(model.get())}});
 }
 
-static void calibrate_portable(const char * path, int threads, bool cuda) {
+static void calibrate_portable(const char * path, int threads, const GpuOptions & options) {
     Weights weights(fs::u8path(path), true);
-    const auto model = load_model(weights.path, cuda);
+    const auto model = load_model(weights.path, options);
     std::string line;
     while (std::getline(std::cin, line)) {
         try {
@@ -1736,8 +1929,8 @@ static void tokenize_portable(const char * path) {
     }
 }
 
-static void run(json config, int budget, int threads, bool cuda) {
-    Runtime runtime(std::move(config), cuda);
+static void run(json config, int budget, int threads, const GpuOptions & options) {
+    Runtime runtime(std::move(config), options);
     const std::string text{std::istreambuf_iterator<char>(std::cin), {}};
     const auto prompt = tokenize(runtime.get(), text, llama_model_n_ctx_train(runtime.get()) - budget);
 
@@ -1773,14 +1966,13 @@ private:
     bool cancelled = false;
 };
 
-static void worker(json config, int context, int threads, bool cuda, bool offline_probe = false) {
-    int gpu_layers = -1;
-    if (offline_probe && cuda) {
+static void worker(json config, int context, int threads, GpuOptions options, bool offline_probe = false) {
+    if (offline_probe && options.gpu) {
         if (const char * layers = std::getenv("SHINO_PHOTON_PROBE_GPU_LAYERS")) {
-            gpu_layers = argument(layers, 1, 256);
+            options.gpu_layers = argument(layers, 1, 256);
         }
     }
-    Runtime runtime(std::move(config), cuda, gpu_layers);
+    Runtime runtime(std::move(config), options);
     const auto * vocab = llama_model_get_vocab(runtime.get());
     const bool portable = runtime.portable_mode();
     const auto control_token = [vocab,portable](std::string_view marker) {
@@ -1795,7 +1987,8 @@ static void worker(json config, int context, int threads, bool cuda, bool offlin
         control_token("<|end_message|>"), control_token("<|content_thinking|>"), control_token("<|content_text|>"),
     };
     const int context_limit = std::min(context, llama_model_n_ctx_train(runtime.get()));
-    write_json({{"ready", true}, {"device", cuda ? (any_gpu ? "gpu" : "cuda") : "cpu"}, {"framed_tools", !portable}});
+    write_json({{"ready", true}, {"device", options.gpu ? (any_gpu ? "gpu" : "cuda") : "cpu"},
+                {"framed_tools", !portable}});
     std::string line;
     while (std::getline(std::cin, line)) {
         int budget;
@@ -1983,6 +2176,62 @@ static void worker(json config, int context, int threads, bool cuda, bool offlin
     }
 }
 
+static llama_split_mode split_mode_argument(const char * value) {
+    const std::string mode(value);
+    if (mode == "none") return LLAMA_SPLIT_MODE_NONE;
+    if (mode == "layer") return LLAMA_SPLIT_MODE_LAYER;
+    throw std::runtime_error("invalid split mode (use none or layer)");
+}
+
+static std::vector<float> tensor_split_argument(const char * value) {
+    std::vector<float> weights;
+    const std::string text(value);
+    size_t start = 0;
+    while (start <= text.size()) {
+        const size_t end = text.find(',', start);
+        const std::string item = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        require(!item.empty(), "tensor split contains an empty weight");
+        size_t consumed = 0;
+        const float weight = std::stof(item, &consumed);
+        require(consumed == item.size() && std::isfinite(weight) && weight >= 0,
+                "invalid tensor split weight");
+        weights.push_back(weight);
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    require(!weights.empty() && std::any_of(weights.begin(), weights.end(),
+                [](float weight) { return weight > 0; }),
+            "tensor split needs at least one positive weight");
+    require(weights.size() <= llama_max_devices(), "too many tensor split weights");
+    return weights;
+}
+
+static GpuOptions gpu_options(bool gpu, int argc, char ** argv, int first) {
+    GpuOptions options;
+    options.gpu = gpu;
+    for (int i = first; i < argc; ++i) {
+        const std::string name = argv[i];
+        require(i + 1 < argc, "missing GPU option value");
+        const char * value = argv[++i];
+        if (name == "--gpu-layers") {
+            options.gpu_layers = argument(value, -1, 1000);
+        } else if (name == "--split-mode") {
+            options.split_mode = split_mode_argument(value);
+        } else if (name == "--main-gpu") {
+            options.main_gpu = argument(value, 0, static_cast<int>(llama_max_devices()) - 1);
+        } else if (name == "--tensor-split") {
+            options.tensor_split = tensor_split_argument(value);
+            options.tensor_split_set = true;
+        } else {
+            require(false, "unknown GPU option");
+        }
+    }
+    require(gpu || (options.gpu_layers == -1 && options.split_mode == LLAMA_SPLIT_MODE_LAYER &&
+                        options.main_gpu == 0 && !options.tensor_split_set),
+            "GPU options require a GPU device");
+    return options;
+}
+
 static int worker_main(int argc, char ** argv) {
     try {
         if (argc == 3 && std::string(argv[1]) == "check-portable") {
@@ -1993,27 +2242,36 @@ static int worker_main(int argc, char ** argv) {
             llama_backend_init();
             tokenize_portable(argv[2]);
             llama_backend_free();
-        } else if (argc == 5 && std::string(argv[1]) == "calibrate-portable") {
+        } else if (argc == 2 && std::string(argv[1]) == "devices") {
+            llama_backend_init();
+            list_devices();
+            llama_backend_free();
+        } else if (argc >= 5 && std::string(argv[1]) == "calibrate-portable") {
+            require(argc == 5, "invalid calibration arguments");
             const std::string device = argv[4];
             require(device == "cpu" || device == "cuda", "invalid calibration device");
+            GpuOptions options;
+            options.gpu = device == "cuda";
             llama_backend_init();
-            calibrate_portable(argv[2], argument(argv[3], 1, 256), device == "cuda");
+            calibrate_portable(argv[2], argument(argv[3], 1, 256), options);
             llama_backend_free();
-        } else if (argc == 5 && std::string(argv[1]) == "run-internal") {
+        } else if (argc >= 5 && std::string(argv[1]) == "run-internal") {
             const std::string device = argv[4];
             require(device == "cpu" || device == "cuda" || device == "gpu", "invalid run device");
             any_gpu = device == "gpu";
+            const GpuOptions options = gpu_options(device != "cpu", argc, argv, 5);
             llama_backend_init();
             run(receive_bundle_config(), argument(argv[2], 1, 4096),
-                argument(argv[3], 1, 256), device != "cpu");
+                argument(argv[3], 1, 256), options);
             llama_backend_free();
-        } else if (argc == 5 && std::string(argv[1]) == "serve-internal") {
+        } else if (argc >= 5 && std::string(argv[1]) == "serve-internal") {
             const std::string device = argv[4];
             require(device == "cpu" || device == "cuda" || device == "gpu", "invalid worker device");
             any_gpu = device == "gpu";
+            const GpuOptions options = gpu_options(device != "cpu", argc, argv, 5);
             llama_backend_init();
             worker(receive_bundle_config(), argument(argv[2], 1, 1048576),
-                   argument(argv[3], 1, 256), device != "cpu");
+                   argument(argv[3], 1, 256), options);
             llama_backend_free();
         } else {
             std::cerr << "Use photon.py chat MODEL.photon to start inference.\n";

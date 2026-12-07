@@ -28,6 +28,8 @@ python3 run.py /path/to/Inkling2-mini-unlock-PHOTON.photon --engine /path/to/Shi
 
 The [benchmark provenance](provenance.json) records the original executable, model profile, and linked library hashes.
 
+When multiple CUDA GPUs are visible, the worker uses all of them and splits the model by layer, weighted by free memory. Loop-expanded models are split over their physical blocks so every GPU receives weights. Set `CUDA_VISIBLE_DEVICES` before launch to restrict the visible GPUs.
+
 ## Application interface
 
 The worker writes a readiness message and reads one JSON object per line from stdin. Render the Inkling chat template before sending a request. Pass the rendered text as `prompt`, set `budget` to the maximum output token count, and set `reference` to `false` for PHOTON HierGen or `true` for full-context inference. Replies include generated text, token counts, and inference timings. Pass `count_only: true` with a rendered prompt to count its tokens.

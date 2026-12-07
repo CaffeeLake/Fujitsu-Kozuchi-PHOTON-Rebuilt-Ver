@@ -12,6 +12,59 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from converter import digest
 from bundle import MAGIC, inspect
+from gpu import arguments as gpu_arguments
+from gpu import require_gpu
+
+
+def test_gpu_arguments():
+    from types import SimpleNamespace
+    empty=SimpleNamespace(gpu_layers=None,split_mode=None,main_gpu=None,tensor_split=None)
+    assert gpu_arguments(empty)==[]
+    full=SimpleNamespace(gpu_layers=20,split_mode="layer",main_gpu=1,tensor_split="1,2")
+    assert gpu_arguments(full)==["--gpu-layers","20","--split-mode","layer",
+                                 "--main-gpu","1","--tensor-split","1,2"]
+    zero=SimpleNamespace(gpu_layers=0,split_mode=None,main_gpu=None,tensor_split=None)
+    assert gpu_arguments(zero)==["--gpu-layers","0"]
+    class Parser:
+        def error(self,message):
+            raise ValueError(message)
+    cpu=SimpleNamespace(device="cpu",gpu_layers=20,split_mode=None,main_gpu=None,
+                        tensor_split=None)
+    try:
+        require_gpu(Parser(),cpu)
+    except ValueError as error:
+        assert str(error)=="GPU options require --device cuda or --device gpu"
+    else:
+        raise AssertionError("GPU options were accepted for CPU inference")
+    cuda=SimpleNamespace(device="cuda",gpu_layers=20,split_mode=None,main_gpu=None,
+                         tensor_split=None)
+    require_gpu(Parser(),cuda)
+    gpu=SimpleNamespace(device="gpu",gpu_layers=20,split_mode=None,main_gpu=None,
+                        tensor_split=None)
+    require_gpu(Parser(),gpu)
+    for invalid in (dict(gpu_layers=1001),dict(main_gpu=-1),
+                    dict(tensor_split="1,,2"),dict(tensor_split="0,0")):
+        values=dict(device="cuda",gpu_layers=None,split_mode=None,main_gpu=None,
+                    tensor_split=None)
+        values.update(invalid)
+        bad=SimpleNamespace(**values)
+        try:
+            require_gpu(Parser(),bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"invalid GPU option was accepted: {invalid}")
+
+
+def test_devices_command():
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import photon
+    worker=ROOT/"photon-worker"
+    with patch.object(photon.subprocess,"run") as run:
+        run.return_value=SimpleNamespace(returncode=0)
+        assert photon.devices_command(["--worker",str(worker)])==0
+    assert run.call_args.args[0]==[str(worker.resolve()),"devices"]
 
 
 def write(writer):
@@ -98,6 +151,8 @@ def cmd(*args,input=None,success=True):
 
 
 def main():
+    test_gpu_arguments()
+    test_devices_command()
     with tempfile.TemporaryDirectory() as temporary:
         directory=Path(temporary)
         cases={}
