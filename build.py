@@ -17,9 +17,12 @@ def main():
     parser.add_argument("--llama-lib",type=Path,help="Directory containing the llama.cpp shared libraries")
     parser.add_argument("--cuda-lib",type=Path,help="Optional CUDA library directory")
     parser.add_argument("--vulkan",action="store_true",help="Windows: build the worker with llama.cpp's Vulkan backend")
+    parser.add_argument("--metal",action="store_true",help="Apple Silicon: build with llama.cpp Metal offload")
     native_name="photon-core.exe" if os.name=="nt" else "photon-core"
     parser.add_argument("--output",type=Path,default=ROOT/".build"/native_name)
     args=parser.parse_args()
+    if args.metal and (sys.platform!="darwin" or platform.machine().lower()!="arm64"):
+        parser.error("--metal requires Apple Silicon macOS")
     if args.vulkan and os.name!="nt":
         parser.error("--vulkan is for the Windows build; elsewhere build llama.cpp with GGML_VULKAN=ON")
     if args.llama_source is not None:
@@ -52,8 +55,8 @@ def main():
                               f"-DGGML_VULKAN={'ON' if args.vulkan else 'OFF'}",f"-DGGML_NATIVE={'ON' if arm64 else 'OFF'}"]
             worker_name=binary.stem
         else:
-            build_dir=ROOT/".build/macos"
-            platform_options=["-DGGML_METAL=OFF","-DGGML_BLAS=OFF"]
+            build_dir=ROOT/".build"/("macos-metal" if args.metal else "macos")
+            platform_options=[f"-DGGML_METAL={'ON' if args.metal else 'OFF'}","-DGGML_BLAS=OFF"]
             worker_name=binary.name
         subprocess.run([
             "cmake","-S",str(ROOT),"-B",str(build_dir),*platform_options,
