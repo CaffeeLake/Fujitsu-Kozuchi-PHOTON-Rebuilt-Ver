@@ -18,6 +18,7 @@
 #include <limits>
 #include <memory>
 #include <numeric>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -177,12 +178,139 @@ public:
         return row;
     }
 
+    ~Weights() {
+        if (out_galloc) ggml_gallocr_free(out_galloc);
+        if (out_buffer) ggml_backend_buffer_free(out_buffer);
+        if (out_ctx) ggml_free(out_ctx);
+        if (out_backend) ggml_backend_free(out_backend);
+    }
+
+    std::vector<std::vector<float>> project_logits(const std::vector<float> & hiddens,
+                                                   int count, int vocabulary, int threads) {
+        require(count > 0 && hiddens.size() == static_cast<size_t>(count) * width,
+                "invalid MTP hidden batch size");
+        ensure_output_projection();
+        require(vocabulary > 0 && vocabulary <= out_rows, "output projection vocabulary mismatch");
+        if (out_set_n_threads && out_threads != threads) {
+            out_set_n_threads(out_backend, threads);
+            out_threads = threads;
+        }
+        std::vector<uint8_t> meta(ggml_tensor_overhead() * 8 + ggml_graph_overhead());
+        ggml_init_params gparams{meta.size(), meta.data(), true};
+        std::unique_ptr<ggml_context, decltype(&ggml_free)> gctx(ggml_init(gparams), ggml_free);
+        require(bool(gctx), "could not allocate MTP projection graph context");
+        ggml_tensor * input = ggml_new_tensor_2d(gctx.get(), GGML_TYPE_F32, width, count);
+        ggml_set_input(input);
+        ggml_tensor * logits = ggml_mul_mat(gctx.get(), out_weight, input);
+        if (out_bias) {
+            logits = ggml_add(gctx.get(), logits, out_bias);
+        }
+        ggml_set_output(logits);
+        ggml_cgraph * graph = ggml_new_graph(gctx.get());
+        ggml_build_forward_expand(graph, logits);
+        require(ggml_gallocr_alloc_graph(out_galloc, graph),
+                "could not allocate MTP projection compute graph");
+        ggml_backend_tensor_set(input, hiddens.data(), 0,
+                                static_cast<size_t>(count) * width * sizeof(float));
+        require(ggml_backend_graph_compute(out_backend, graph) == GGML_STATUS_SUCCESS,
+                "MTP output projection compute failed");
+        std::vector<float> flat(static_cast<size_t>(count) * out_rows);
+        ggml_backend_tensor_get(logits, flat.data(), 0, flat.size() * sizeof(float));
+        std::vector<std::vector<float>> result;
+        result.reserve(count);
+        for (int i = 0; i < count; ++i) {
+            const float * row = flat.data() + static_cast<size_t>(i) * out_rows;
+            result.emplace_back(row, row + vocabulary);
+        }
+        return result;
+    }
+
     fs::path path;
     int width = 0;
     bool token_conditioned = false;
     json identity;
 
 private:
+    void ensure_output_projection() {
+        if (out_weight) {
+            return;
+        }
+        std::unique_ptr<gguf_context, decltype(&gguf_free)> header(
+            gguf_init_from_file(path.u8string().c_str(), {true, nullptr}), gguf_free);
+        require(bool(header), "could not read GGUF metadata for MTP output projection");
+        int64_t index = gguf_find_tensor(header.get(), "output.weight");
+        if (index < 0) {
+            index = gguf_find_tensor(header.get(), "token_embd.weight");
+        }
+        require(index >= 0, "GGUF has neither output.weight nor token_embd.weight");
+        const auto * shape = gguf_get_tensor_ne(header.get(), index);
+        require(shape[0] == width && shape[1] > 0 && shape[2] == 1 && shape[3] == 1,
+                "unsupported output projection shape");
+        const ggml_type w_type = gguf_get_tensor_type(header.get(), index);
+        out_rows = shape[1];
+        const size_t data_offset = gguf_get_data_offset(header.get());
+        const size_t w_offset = data_offset + gguf_get_tensor_offset(header.get(), index);
+        const size_t w_bytes = ggml_row_size(w_type, width) * static_cast<size_t>(out_rows);
+        const auto file_size = fs::file_size(path);
+        require(w_offset <= file_size && w_bytes <= file_size - w_offset,
+                "output projection tensor extends beyond GGUF");
+
+        const int64_t bias_index = gguf_find_tensor(header.get(), "output.bias");
+        size_t bias_offset = 0;
+        size_t bias_bytes = 0;
+        ggml_type bias_type = GGML_TYPE_F32;
+        if (bias_index >= 0) {
+            const auto * bshape = gguf_get_tensor_ne(header.get(), bias_index);
+            require(bshape[0] == out_rows && bshape[1] == 1 && bshape[2] == 1 && bshape[3] == 1,
+                    "unsupported output.bias shape");
+            bias_type = gguf_get_tensor_type(header.get(), bias_index);
+            bias_offset = data_offset + gguf_get_tensor_offset(header.get(), bias_index);
+            bias_bytes = ggml_row_size(bias_type, out_rows);
+            require(bias_offset <= file_size && bias_bytes <= file_size - bias_offset,
+                    "output bias tensor extends beyond GGUF");
+        }
+
+        ggml_backend_dev_t dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+        require(dev != nullptr, "CPU ggml backend unavailable for MTP output projection");
+        out_backend = ggml_backend_dev_init(dev, nullptr);
+        require(out_backend != nullptr, "could not initialize CPU ggml backend for MTP");
+        if (ggml_backend_reg_t reg = ggml_backend_dev_backend_reg(dev)) {
+            out_set_n_threads = reinterpret_cast<ggml_backend_set_n_threads_t>(
+                ggml_backend_reg_get_proc_address(reg, "ggml_backend_set_n_threads"));
+        }
+        out_galloc = ggml_gallocr_new(ggml_backend_get_default_buffer_type(out_backend));
+        require(out_galloc != nullptr, "could not initialize MTP graph allocator");
+
+        ggml_init_params wparams{ggml_tensor_overhead() * 4, nullptr, true};
+        out_ctx = ggml_init(wparams);
+        require(out_ctx != nullptr, "could not initialize MTP weight context");
+        out_weight = ggml_new_tensor_2d(out_ctx, w_type, width, out_rows);
+        if (bias_index >= 0) {
+            out_bias = ggml_new_tensor_1d(out_ctx, bias_type, out_rows);
+        }
+        out_buffer = ggml_backend_alloc_ctx_tensors(out_ctx, out_backend);
+        require(out_buffer != nullptr, "could not allocate MTP output projection weights");
+
+        const auto load_tensor = [&](ggml_tensor * tensor, size_t file_offset, size_t total_bytes) {
+            file.clear();
+            file.seekg(static_cast<std::streamoff>(file_offset));
+            constexpr size_t chunk_bytes = 4 * 1024 * 1024;
+            std::vector<uint8_t> staging(std::min(total_bytes, chunk_bytes));
+            size_t copied = 0;
+            while (copied < total_bytes) {
+                const size_t step_bytes = std::min(staging.size(), total_bytes - copied);
+                require(bool(file.read(reinterpret_cast<char *>(staging.data()), step_bytes)),
+                        "could not read GGUF output projection weights");
+                ggml_backend_tensor_set(tensor, staging.data(), copied, step_bytes);
+                copied += step_bytes;
+            }
+        };
+        load_tensor(out_weight, w_offset, w_bytes);
+        if (out_bias) {
+            load_tensor(out_bias, bias_offset, bias_bytes);
+        }
+    }
+
     bool inkling_input = false;
     std::ifstream file;
     std::vector<float> embedding_norm;
@@ -191,6 +319,15 @@ private:
     size_t offset = 0;
     size_t row_bytes = 0;
     ggml_type embedding_type{};
+    ggml_backend_t out_backend = nullptr;
+    ggml_backend_set_n_threads_t out_set_n_threads = nullptr;
+    ggml_gallocr_t out_galloc = nullptr;
+    ggml_context * out_ctx = nullptr;
+    ggml_backend_buffer_t out_buffer = nullptr;
+    ggml_tensor * out_weight = nullptr;
+    ggml_tensor * out_bias = nullptr;
+    int64_t out_rows = 0;
+    int out_threads = 0;
 };
 
 using Model = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
@@ -232,6 +369,7 @@ public:
             void * callback_data = nullptr)
         : ctx(nullptr, llama_free), batch(nullptr, llama_batch_ext_free) {
         width = llama_model_n_embd_inp(model);
+        embeddings_enabled = embeddings;
         use_projected_hidden = embeddings && llama_model_n_embd_out(model) != width;
         capture_projected_hidden = use_projected_hidden;
         auto params = llama_context_default_params();
@@ -277,6 +415,28 @@ public:
     }
 
     void append(const llama_token * tokens, int count) {
+        if (count <= 0) {
+            return;
+        }
+        if (embeddings_enabled && count > 1) {
+            capture_projected_hidden = false;
+            llama_set_embeddings(ctx.get(), false);
+            const int intermediate = count - 1;
+            for (int start = 0; start < intermediate; start += batch_size) {
+                llama_batch_ext_clear(batch.get());
+                const int length = std::min(batch_size, intermediate - start);
+                for (int i = 0; i < length; ++i) {
+                    attach(llama_batch_ext_add_token(batch.get(), 0, tokens[start + i]));
+                }
+                evaluate(length - 1);
+            }
+            capture_projected_hidden = use_projected_hidden;
+            llama_set_embeddings(ctx.get(), !use_projected_hidden);
+            llama_batch_ext_clear(batch.get());
+            attach(llama_batch_ext_add_token(batch.get(), 0, tokens[count - 1]));
+            evaluate(0);
+            return;
+        }
         for (int start = 0; start < count; start += batch_size) {
             llama_batch_ext_clear(batch.get());
             const int length = std::min(batch_size, count - start);
@@ -295,6 +455,22 @@ public:
             require(llama_batch_ext_set_output_logits(batch.get(), i, true), "could not request draft logits");
         }
         evaluate(count - 1);
+    }
+
+    std::vector<std::vector<float>> verify_batch(const llama_token * tokens, int count, int vocabulary) {
+        append_draft(tokens, count);
+        std::vector<std::vector<float>> result;
+        result.reserve(count);
+        for (int i = 0; i < count; ++i) {
+            const float * scores = llama_get_logits_ith(ctx.get(), i);
+            require(scores != nullptr, "runtime did not return verification batch logits");
+            result.emplace_back(scores, scores + vocabulary);
+        }
+        return result;
+    }
+
+    bool truncate(llama_pos pos) {
+        return discard_after(pos);
     }
 
     json teacher_rows(const std::vector<llama_token> & tokens, const std::vector<int> & positions,
@@ -377,6 +553,7 @@ public:
             }
             evaluate(length - 1);
         }
+        embeddings_enabled = return_hidden;
         capture_projected_hidden = use_projected_hidden && return_hidden;
         llama_set_embeddings(ctx.get(), return_hidden && !use_projected_hidden);
         if (final_batch) {
@@ -384,13 +561,17 @@ public:
         }
     }
 
-    std::vector<float> hidden() {
+    std::vector<float> hidden(int output_index = -1) {
         if (use_projected_hidden) {
-            require(projected_hidden.size() == static_cast<size_t>(width),
+            const int rows_captured = static_cast<int>(projected_hidden.size() / width);
+            require(rows_captured > 0 && projected_hidden.size() == static_cast<size_t>(rows_captured) * width,
                     "backend did not expose a projected hidden state in the input embedding width");
-            return projected_hidden;
+            const int resolved = output_index < 0 ? rows_captured + output_index : output_index;
+            require(resolved >= 0 && resolved < rows_captured, "projected hidden output index out of range");
+            const float * row = projected_hidden.data() + static_cast<size_t>(resolved) * width;
+            return {row, row + width};
         }
-        const float * state = llama_get_embeddings_ith(ctx.get(), -1);
+        const float * state = llama_get_embeddings_ith(ctx.get(), output_index);
         require(state != nullptr, "runtime did not return a token hidden state");
         return {state, state + width};
     }
@@ -436,10 +617,14 @@ private:
             tensor->nb[0] == sizeof(float);
         if (ask) return selected;
         if (selected) {
-            session.projected_hidden.resize(session.width);
-            ggml_backend_tensor_get(tensor, session.projected_hidden.data(),
-                                    (tensor->ne[1] - 1) * tensor->nb[1],
-                                    session.width * sizeof(float));
+            const size_t rows_captured = static_cast<size_t>(tensor->ne[1]);
+            session.projected_hidden.resize(rows_captured * session.width);
+            for (size_t row = 0; row < rows_captured; ++row) {
+                ggml_backend_tensor_get(tensor,
+                                        session.projected_hidden.data() + row * session.width,
+                                        row * tensor->nb[1],
+                                        session.width * sizeof(float));
+            }
         }
         return true;
     }
@@ -461,6 +646,7 @@ private:
     std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch;
     int width = 0;
     int batch_size = 0;
+    bool embeddings_enabled = false;
     bool use_projected_hidden = false;
     bool capture_projected_hidden = false;
     std::vector<float> projected_hidden;
@@ -1030,6 +1216,8 @@ class ResponsePrefix {
 public:
     explicit ResponsePrefix(ResponseStarts candidates) : starts(std::move(candidates)) {}
 
+    bool active() const { return !starts.empty(); }
+
     llama_token sample(Session & session, llama_sampler * sampler, int vocabulary, int output_index = -1) {
         allowed.clear();
         for (const auto & start : starts) {
@@ -1069,6 +1257,12 @@ struct TextBoundary {
         }
         return llama_vocab_is_eog(vocab, token) || (in_text && token == end);
     }
+};
+
+struct SamplingParams {
+    float temperature = 0.0f;
+    float top_p = 1.0f;
+    uint32_t seed = 0;
 };
 
 static json full_context(llama_model * model, const std::vector<llama_token> & prompt,
@@ -1340,10 +1534,11 @@ public:
 
     json generate(const std::vector<llama_token> & prompt, int budget, int threads,
                   llama_sampler * sampler = nullptr, const TextBoundary & boundary = {},
-                  const TokenObserver & observe = {}, ResponseStarts starts = {}) {
+                  const TokenObserver & observe = {}, ResponseStarts starts = {},
+                  SamplingParams sampling = {}) {
         if (learned) {
             return hiergen(*learned, weights, model.get(), prompt, budget, threads, sampler, boundary,
-                           observe, std::move(starts));
+                           observe, std::move(starts), nullptr, sampling);
         }
         if (retrofit) {
             return generate_retrofit(*retrofit, weights, model.get(), prompt, budget, threads, sampler,
@@ -1970,7 +2165,8 @@ static void worker(json config, int context, int threads, bool cuda, bool offlin
                 ? runtime.probe_without_initial_prefix(prompt, budget, threads, sampler.get(), boundary, std::move(starts))
                 : reference
                     ? full_context(runtime.get(), prompt, budget, threads, sampler.get(), boundary, observe, std::move(starts))
-                    : runtime.generate(prompt, budget, threads, sampler.get(), boundary, observe, std::move(starts));
+                    : runtime.generate(prompt, budget, threads, sampler.get(), boundary, observe, std::move(starts),
+                                       SamplingParams{temperature, top_p, seed});
             if (framed) {
                 result["text"] = detokenize(vocab, result.at("tokens").get<std::vector<llama_token>>(), true);
             }
