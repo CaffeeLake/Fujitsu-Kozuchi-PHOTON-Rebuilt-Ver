@@ -27,6 +27,8 @@ PHOTON Rebuilt 是参考[市川佑馬博士等人的论文](https://aclanthology
 - [@jraw95](https://github.com/jraw95), [PR #14](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/14): fixed retrieval-window tail coverage and expanded chat-format handling. / 検索窓の末尾を拾うように修正し、対応チャット形式を拡大。 / 修复检索窗口末尾覆盖并扩展聊天格式支持。
 - [@jraw95](https://github.com/jraw95), [PR #15](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/15): implemented optional in-block MTP verification. / ブロック内MTP検証を任意機能として実装。 / 实现可选的块内 MTP 验证。
 
+- [@yuuna](https://github.com/yuuna), [PR #17](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/17): added Windows CUDA builds and verified inference on Windows ARM64. / WindowsのCUDAビルドを追加し、Windows ARM64で推論を確認。 / 新增 Windows CUDA 构建并验证 Windows ARM64 推理。
+
 ## 改善に使用した資料 / References used for improvements / 改进参考资料
 
 - [ゆいまる：PHOTON Rebuiltの変換器とShino Engineの解説（note）](https://note.com/humble_bobcat51/n/nfeee25dcf05b)
