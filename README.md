@@ -44,7 +44,11 @@ python build.py --llama-source ../llama.cpp --llama-lib ../llama.cpp/build/bin
 
 The same CLI provides conversion and chat. Both use the native worker at `.build/photon-core`. For another supported backend, point `--llama-source` and `--llama-lib` to matching sources and shared libraries. If you already have a compatible Shino Engine checkout with built libraries, use `python build.py --engine /path/to/ShinoEngine` instead.
 
-The Linux CPU recipe uses publicly available llama.cpp sources. For the Inkling-specific CUDA worker, see the [additional dependencies and download requirements](runtime/#install-and-run).
+The Linux CPU recipe uses publicly available llama.cpp sources. The [specialized JSON Lines benchmark worker](runtime/) is a separate entry point.
+
+## Linux setup (CUDA)
+
+For the public Inkling sample, build the backend from public sources with the [Linux CUDA setup guide](CUDA.md). No access to the private Shino Engine repository is required.
 
 ## Windows x64 setup (CPU)
 
@@ -132,7 +136,7 @@ On first launch, the engine verifies the weights and extracts them to `.photon/b
 
 [Kiyo1130/Inkling2-mini-unlock-PHOTON](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON)
 
-No Hugging Face sign-in is required for the download. Running this sample requires the matching Inkling-compatible Shino Engine backend; downloading the model does not provide that backend.
+No Hugging Face sign-in is required for the download. Build the Inkling-compatible backend using the [Linux CUDA guide](CUDA.md), or use the CPU source build above. The model download does not include an executable.
 
 ## License
 

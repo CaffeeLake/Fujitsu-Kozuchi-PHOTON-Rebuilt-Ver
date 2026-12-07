@@ -1,4 +1,6 @@
-# Shino Engine CUDA Runtime
+# Shino Engine CUDA Runtime (specialized JSON Lines worker)
+
+**To run the Inkling sample on CUDA using public sources only, use the [public Linux CUDA CLI setup](../CUDA.md).** This page documents the separate JSON Lines benchmark worker and its original dependencies.
 
 Dr. Yuma Ichikawa of Fujitsu's Artificial Intelligence Research Institute granted permission to publish this independent implementation for **noncommercial, no-fee use only**.
 
@@ -13,8 +15,8 @@ For Windows x64 CPU inference, use the CLI and source build described in the [Wi
 This repository is a source-only release. To build and run the Linux x86-64 worker, install the Python dependencies listed in the [main README](../README.md#linux-setup-cpu) and obtain:
 
 - An NVIDIA driver compatible with CUDA 13.
-- Access to the matching [Shino Engine build](https://github.com/kiyo2010/Shino-Engine). The directory passed to `--engine` must have the Shino Engine llama.cpp shared libraries (including `inkling2_loop` support) under `bin-unlock-parallel/` and the CUDA 13 runtime libraries under `cuda/lib/`.
-- The matching step-112 [Inkling `.photon` bundle](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON) is downloadable without signing in. The matching Shino Engine backend requires separate access and is not bundled here.
+- Access to the matching non-public benchmark backend. The directory passed to `--engine` must have the Shino Engine llama.cpp shared libraries (including `inkling2_loop` support) under `bin-unlock-parallel/` and the CUDA 13 runtime libraries under `cuda/lib/`.
+- The matching step-112 [Inkling `.photon` bundle](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON) is downloadable without signing in. The original backend for this benchmark worker is not bundled. The public CLI path above does not need it.
 
 Run the following from the PHOTON Rebuilt repository root.
 

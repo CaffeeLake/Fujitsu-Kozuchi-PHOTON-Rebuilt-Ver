@@ -44,7 +44,11 @@ python build.py --llama-source ../llama.cpp --llama-lib ../llama.cpp/build/bin
 
 同じCLIから変換とチャットを実行できます。どちらも `.build/photon-core` を使います。別の対応ビルドを使う場合は、`--llama-source` と `--llama-lib` に対応するソースと共有ライブラリを指定してください。ビルド済み共有ライブラリを含む対応Shino Engineを用意している場合は、`python build.py --engine /path/to/ShinoEngine` でもビルドできます。
 
-LinuxのCPU版は公開されているllama.cppからビルドできます。Inkling専用CUDAワーカーの依存関係と入手条件は[CUDAランタイムの手順](runtime/#install-and-run)を参照してください。
+LinuxのCPU版は公開されているllama.cppからビルドできます。[ベンチマーク向けJSON Linesワーカー](runtime/)は別の実行経路です。
+
+## Linuxでの準備（CUDA）
+
+公開サンプル用バックエンドは、[Linux CUDAセットアップ](CUDA.md)の手順で公開ソースからビルドできます。非公開のShino Engineリポジトリへのアクセスは不要です。
 
 ## Windows x64での準備（CPU）
 
@@ -132,7 +136,7 @@ PyTorchとTransformersは、PyTorchによる校正を使う場合にインスト
 
 [Kiyo1130/Inkling2-mini-unlock-PHOTON](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON)
 
-ダウンロードにHugging Faceへのログインは不要です。実行にはInkling対応のShino Engineバックエンドが別途必要です。
+ダウンロードにHugging Faceへのログインは不要です。実行用バックエンドは、[Linux CUDAセットアップ](CUDA.md)または上記のCPU手順でビルドしてください。モデルに実行ファイルは同梱していません。
 
 ## ライセンス
 

@@ -1,0 +1,49 @@
+# Linux CUDA setup / Linux CUDA セットアップ
+
+**日本語:** 公開済みの Inkling サンプルを Linux x86-64 と NVIDIA GPU で動かす手順です。バックエンドは公開ソースからビルドできます。非公開の Shino Engine リポジトリや事前ビルド済みバイナリは不要です。
+
+**English:** This builds the CUDA backend for the public Inkling sample on Linux x86-64. You do not need the private Shino Engine repository or a prebuilt Shino Engine binary.
+
+## Requirements / 必要なもの
+
+- Git, CMake 4.x, Ninja, a C/C++ host toolchain supported by your CUDA Toolkit, and Python 3.11+ with `venv`.
+- An NVIDIA driver and the [CUDA Toolkit](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/) **including development headers** (`nvml.h`) and the cuBLAS development libraries. This recipe was tested with CUDA 13.0.2. Use an NVIDIA-supported toolkit/host combination. On a newer host, if an older toolkit reports `rsqrt`/`rsqrtf` declaration errors, use a toolkit or distribution that supports that combination.
+- The `Inkling2-mini-unlock-PHOTON.photon` file from the [Hugging Face model page](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON). The first run needs space for an additional unpacked copy of the roughly 17.6 GB bundle.
+- `120a` below is the architecture used in the RTX 5090 test. Other GPUs may require a different architecture value; other GPUs and Windows CUDA are not covered by this validation.
+
+## Build and run / ビルドと起動
+
+Set `CUDA_HOME` to your toolkit installation and `CUDA_LIB` to the directory containing `libcudart.so`, `libcublas.so`, and `libcublasLt.so`. Keep the CPU and CUDA build directories separate.
+
+```sh
+git clone https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver.git PHOTON-Rebuilt
+cd PHOTON-Rebuilt
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install numpy jinja2
+
+git clone https://github.com/ggml-org/llama.cpp.git ../llama.cpp
+git -C ../llama.cpp checkout --detach 527b67126edabbaec810786ef4ffa98046f6e7b0
+python -m pip install ../llama.cpp/gguf-py
+
+CUDA_HOME=/usr/local/cuda
+CUDA_LIB="$CUDA_HOME/lib64"  # Use "$CUDA_HOME/lib" if that is your toolkit layout
+export CUDACXX="$CUDA_HOME/bin/nvcc"
+cmake -G Ninja -S ../llama.cpp -B ../llama.cpp/build-photon-cuda \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+  -DGGML_CUDA=ON -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_CUDA_NCCL=OFF \
+  -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF \
+  -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF \
+  -DCUDAToolkit_ROOT="$CUDA_HOME" -DCMAKE_CUDA_ARCHITECTURES=120a
+cmake --build ../llama.cpp/build-photon-cuda --target llama --parallel 6
+python build.py --llama-source ../llama.cpp \
+  --llama-lib ../llama.cpp/build-photon-cuda/bin --cuda-lib "$CUDA_LIB"
+
+./shino-engine chat /path/to/Inkling2-mini-unlock-PHOTON.photon --device cuda --context 4096
+```
+
+## Validation / 実機確認
+
+- Ubuntu 26.04.1 x86-64 / RTX 5090 32 GB / NVIDIA driver 595.99.02 / CUDA Toolkit 13.0.2. The test host required a local CUDA header compatibility adjustment for glibc 2.43; no toolkit files are distributed here.
+- The public `shino-engine chat --device cuda` CLI loaded the public Inkling step-112 `.photon`, offloaded **49/49 layers**, generated a short Japanese response at a 4,096-token context setting, and exited successfully.
+- This is a startup and generation check, not a speed or model-quality benchmark. It is separate from the [specialized JSON Lines benchmark worker](runtime/README.md).

@@ -44,7 +44,11 @@ python build.py --llama-source ../llama.cpp --llama-lib ../llama.cpp/build/bin
 
 转换和对话使用同一个 CLI，均调用 `.build/photon-core`。如果使用其他兼容构建，请通过 `--llama-source` 和 `--llama-lib` 指定匹配的源码和共享库。如果已有包含编译后共享库的兼容 Shino Engine，可运行 `python build.py --engine /path/to/ShinoEngine`。
 
-Linux CPU 版可使用公开的 llama.cpp 源码构建。Inkling 专用 CUDA 程序所需的依赖和获取条件请参阅 [CUDA 运行时安装说明](runtime/#install-and-run)。
+Linux CPU 版可使用公开的 llama.cpp 源码构建。[用于基准测试的 JSON Lines 程序](runtime/)采用另一条运行路径。
+
+## Linux 环境准备（CUDA）
+
+按照 [Linux CUDA 安装说明](CUDA.md) 从公开源码构建示例模型的后端，无需访问私有 Shino Engine 仓库。
 
 ## Windows x64 环境准备（CPU）
 
@@ -132,7 +136,7 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device cpu
 
 [Kiyo1130/Inkling2-mini-unlock-PHOTON](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON)
 
-下载无需登录 Hugging Face。运行此示例需要单独获取与 Inkling 兼容的 Shino Engine 后端。
+下载无需登录 Hugging Face。运行所需的后端可按 [Linux CUDA 安装说明](CUDA.md) 或上述 CPU 步骤构建；模型下载不含可执行文件。
 
 ## 许可证
 
