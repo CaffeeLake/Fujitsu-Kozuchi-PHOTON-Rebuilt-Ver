@@ -67,6 +67,17 @@ python build.py --llama-source ../llama.cpp
 
 This produces `.build/photon-core` for conversion and chat.
 
+To opt in to llama.cpp Metal offload on Apple Silicon, build a separate worker
+and select it when running an existing bundle:
+
+~~~sh
+python build.py --llama-source ../llama.cpp --metal --output .build/photon-core-metal
+./shino-engine chat model.photon --worker .build/photon-core-metal --device gpu
+~~~
+
+The default build and device remain CPU. Metal availability does not guarantee
+that a particular GGUF and hierarchy sidecar will work.
+
 ## Windows x64 setup (CPU)
 
 Install Python 3.12 with the `py` launcher, Git, CMake 3.20 or later, and Visual Studio Build Tools with the Desktop development with C++ workload. In PowerShell, clone the repository and build the same native worker for Windows.
