@@ -150,6 +150,14 @@ public:
         return rows;
     }
 
+    bool has_learned_converter() const {
+        const auto any_nz = [](const std::vector<float> & v) {
+            return std::any_of(v.begin(), v.end(), [](float x) { return x != 0.0f; });
+        };
+        return any_nz(chunk_down) || any_nz(chunk_up) ||
+               any_nz(converter_down) || any_nz(converter_up) || any_nz(converter_bias);
+    }
+
     bool has_mtp() const {
         return mtp_steps > 0;
     }
@@ -571,8 +579,9 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
     Session coarse(model, std::max(1, complete + (tail + budget + transition_tail) / chunk), threads, true, 1);
     const int legacy_bound = chunk + hierarchy.prefix + hierarchy.retrieval_tokens
                              + hierarchy.tool_context_tokens + hierarchy.active_turn_tokens;
+    const int instruction_budget = rolling_tail ? std::max(rolling_tail, chunk / 2) : 0;
     const int bound = std::max(legacy_bound, chunk + rolling_tail + hierarchy.prefix +
-                                          rolling_tail + 4 * hierarchy.retrieval_tokens);
+                                          instruction_budget + 16 + 4 * hierarchy.retrieval_tokens);
     const bool use_mtp = hierarchy.has_mtp() && !teacher && (sampler == nullptr || sampling.temperature > 0.0f);
     Session local(model, bound, threads, use_mtp,
                   use_mtp ? static_cast<uint32_t>(hierarchy.mtp_steps + 1) : 1,
@@ -580,7 +589,9 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
     const auto before_prefill = Clock::now();
     ResponsePrefix response(std::move(starts));
     PromptRecall recall(vocab, prompt, tools.empty() ? hierarchy.retrieval_tokens : 0);
-    const int instruction_start = rolling_tail ? recall.last_instruction_start(rolling_tail) : length;
+    const int instruction_start = instruction_budget ? recall.last_instruction_start(instruction_budget) : length;
+    const auto [user_hdr_begin, user_hdr_end] = recall.user_header_range();
+    const bool use_latent_prefix = hierarchy.has_learned_converter() || teacher != nullptr;
     int archived = archive;
     int copied = 0;
     const auto apply_parent = [&](bool rollover) {
@@ -588,18 +599,33 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
         if (!tools.empty()) {
             local.append(tools.data(), tools.size());
         }
-        local.prefill_latents(hierarchy.condition(coarse.hidden()), true, use_mtp);
+        if (use_latent_prefix) {
+            const auto prefix_latents = hierarchy.condition(coarse.hidden());
+            const bool non_zero_prefix = std::any_of(prefix_latents.begin(), prefix_latents.end(),
+                [](const std::vector<float> & row) {
+                    return std::any_of(row.begin(), row.end(), [](float v) { return v != 0.0f; });
+                });
+            if (non_zero_prefix) {
+                local.prefill_latents(prefix_latents, true, use_mtp);
+            }
+        }
         if (!turn.prefix.empty()) {
             local.append(turn.prefix.data(), turn.prefix.size());
         }
-        const int search_end = rollover ? std::min(archived,instruction_start) : archived;
+        const int hdr_stop = std::min(user_hdr_end, archived);
+        if (hdr_stop > user_hdr_begin) {
+            local.append(prompt.data() + user_hdr_begin, hdr_stop - user_hdr_begin);
+        }
+        const int search_end = std::min(archived, instruction_start);
         const auto recovered = recall.retrieve_records(search_end);
         if (!recovered.empty()) {
             local.append(recovered.data(), recovered.size());
         }
-        if (rollover && archived > instruction_start) {
-            local.append(prompt.data() + instruction_start, archived - instruction_start);
+        const int inst_copy_start = std::max(instruction_start, user_hdr_end);
+        if (archived > inst_copy_start) {
+            local.append(prompt.data() + inst_copy_start, archived - inst_copy_start);
         }
+        (void)rollover;
         copied = std::max(copied, static_cast<int>(recovered.size()));
     };
 

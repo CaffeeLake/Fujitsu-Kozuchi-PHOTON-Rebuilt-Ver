@@ -156,7 +156,7 @@ def check_calibrated(packaged,cache):
     weights=tensors["photon.chunk_weights"]
     assert (weights>=0).all() and abs(float(weights.sum(dtype=np.float64))-1.0)<1e-4
     assert float(tensors["photon.embedding_rms"].reshape(-1)[0])>0
-    assert (tensors["photon.converter_gate"]>0).any()
+    assert (tensors["photon.converter_gate"]>=0).all()
 
 
 def cmd(*args,input=None,success=True):
@@ -267,7 +267,12 @@ def main():
         with packed.open("rb") as stream:
             native_runtime=inspect(stream)[0]["runtime"]
         assert native_runtime["calibration"]["backend"]=="native"
+        assert native_runtime["hierarchy"]["retrieval_tokens"]==32
         check_calibrated(native_runtime,cache)
+        packed_ret0=split/"native-ret0.photon"
+        cmd("convert",shards[-1],packed_ret0,"--calibration-backend","native","--steps","1","--retrieval-tokens","0")
+        with packed_ret0.open("rb") as stream:
+            assert inspect(stream)[0]["runtime"]["hierarchy"]["retrieval_tokens"]==0
         shards[1].unlink()
         assert "missing GGUF shard" in cmd("inspect",shards[0],success=False).stderr
         wrong=cases["qwen2"][1]
@@ -458,6 +463,17 @@ def check_recall_and_autocorpus(directory):
         assert res["copied_archive_tokens"]>0,(label,res)
         assert res["global_positions"]>res["prefill_chunks"],(label,res)
         assert res["max_local_positions"]>=80,(label,res)
+
+    # Long single-line paragraph (> 2*limit tokens) should be split into windows instead of dropped.
+    long_para=(
+        "<|im_start|>user\n"
+        + "Item routine review complete alpha beta gamma delta " * 8
+        + "Note quartz 412 "
+        + "Item routine review complete alpha beta gamma delta " * 8
+        + "\nWhat is the quartz code?<|im_end|>\n<|im_start|>assistant\n"
+    )
+    res_long=run_recall(long_para)
+    assert res_long["prefill_chunks"]>1 and res_long["copied_archive_tokens"]>0,res_long
 
 
 if __name__=="__main__":
