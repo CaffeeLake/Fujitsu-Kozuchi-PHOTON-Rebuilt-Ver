@@ -35,6 +35,8 @@ PHOTON Rebuilt 是参考[市川佑馬博士等人的论文](https://aclanthology
 
 - [@YoneRai12](https://github.com/YoneRai12), [PR #22](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/22): reduced memory use in optional MTP calibration and added equivalence tests (α1.2.1). / オプションのMTP校正のメモリ使用量を削減し、等価性テストを追加（α1.2.1）。 / 减少可选 MTP 校准的内存占用，并添加等价性测试（α1.2.1）。
 
+- [@shogo-kawahara](https://github.com/shogo-kawahara), [PR #23](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/23): documented a successful CUDA build and short generation on Linux ARM64 with NVIDIA GB10. / Linux ARM64のNVIDIA GB10でCUDAビルドと短文生成を確認し、手順を追記。 / 记录了在 Linux ARM64 的 NVIDIA GB10 上成功构建 CUDA 后端并生成短文本的过程。
+
 ## 改善に使用した資料 / References used for improvements / 改进参考资料
 
 - [ゆいまる：PHOTON Rebuiltの変換器とShino Engineの解説（note）](https://note.com/humble_bobcat51/n/nfeee25dcf05b)
