@@ -1,5 +1,9 @@
 # Changelog / 更新履歴 / 更新日志
 
+## Unreleased / 未リリース / 尚未发布
+
+- [PR #23](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/23) Linux ARM64のNVIDIA GB10（DGX Spark相当）向けに `121a-real` のビルド指定を追記。投稿者が公開Inklingサンプルの起動と短文生成を確認。長文・速度・精度は未検証。 / Documented the `121a-real` build setting for NVIDIA GB10 (DGX Spark class) on Linux ARM64. The contributor verified startup and short generation with the public Inkling sample; long-context behavior, speed, and accuracy were not tested. / 补充了 Linux ARM64 上 NVIDIA GB10（DGX Spark 同级）的 `121a-real` 构建选项。贡献者验证了公开 Inkling 示例的启动及短文本生成；尚未验证长上下文、速度或准确率。
+
 ## α1.2.1 — 2026-12-08
 
 - [PR #22](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/22) オプションのPyTorch MTP校正で、語彙全体への投影前に有効な位置だけを選び、一時メモリを削減。合成CPUテストでピークRAMが約14%減り、同一のQwen2.5-0.5Bから変換した .photon は前後で完全一致。実モデル変換全体のRAMとCUDAのVRAM削減率は未検証。 / Reduced temporary memory in optional PyTorch MTP calibration by selecting valid positions before vocabulary projection. Synthetic CPU tests used about 14% less peak RAM, and Qwen2.5-0.5B produced byte-identical .photon files. End-to-end conversion RAM and CUDA VRAM savings are unverified. / 在可选的 PyTorch MTP 校准中，于词表投影前筛选有效位置以减少临时内存。合成 CPU 测试的峰值内存降低约 14%，Qwen2.5-0.5B 转换前后方案生成的 .photon 文件逐字节一致。尚未验证实际模型端到端转换内存及 CUDA 显存降幅。
