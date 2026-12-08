@@ -1,15 +1,15 @@
 # Linux CUDA setup / Linux CUDA セットアップ
 
-**日本語:** 公開済みの Inkling サンプルを Linux x86-64 と NVIDIA GPU で動かす手順です。バックエンドは公開ソースからビルドできます。
+**日本語:** 公開済みの Inkling サンプルを NVIDIA GPUで動かす手順です。Linux x86-64（RTX 5090）を基準とし、Linux ARM64（NVIDIA GB10）で確認された設定も記載しています。バックエンドは公開ソースからビルドできます。
 
-**English:** This builds the CUDA backend for the public Inkling sample on Linux x86-64. The backend is built from public source.
+**English:** This builds the CUDA backend for the public Inkling sample on Linux with NVIDIA GPUs. The reference setup is x86-64 (RTX 5090); the verified Linux ARM64 (NVIDIA GB10) settings are noted separately. The backend is built from public source.
 
 ## Requirements / 必要なもの
 
 - Git, CMake 4.x, Ninja, a C/C++ host toolchain supported by your CUDA Toolkit, and Python 3.11+ with `venv`.
 - An NVIDIA driver and the [CUDA Toolkit](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/) **including development headers** (`nvml.h`) and the cuBLAS development libraries. This recipe was tested with CUDA 13.0.2. Use an NVIDIA-supported toolkit/host combination. On a newer host, if an older toolkit reports `rsqrt`/`rsqrtf` declaration errors, use a toolkit or distribution that supports that combination.
 - The `Inkling2-mini-unlock-PHOTON.photon` file from the [Hugging Face model page](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON). The first run needs space for an additional unpacked copy of the roughly 17.6 GB bundle.
-- `120a` below is the architecture used in the RTX 5090 test. Other GPUs may require a different architecture value; other GPUs are not covered by this validation. For Windows (x64 or ARM64), see the Windows ARM64, Vulkan, and CUDA setup in [README.md](README.md).
+- `120a` below is the architecture used in the RTX 5090 test. Other GPUs may require a different architecture value; see Validation for tested configurations. For Windows (x64 or ARM64), see the Windows ARM64, Vulkan, and CUDA setup in [README.md](README.md).
 - On Linux aarch64 with an NVIDIA GB10 (DGX Spark class), this recipe worked with `-DCMAKE_CUDA_ARCHITECTURES=121a-real` in place of `120a`; see Validation. Other values (`121`, `native`) were not tested.
 
 For Linux hosts with different CUDA GPU architectures, build kernels for every GPU selected at runtime (for example, `-DCMAKE_CUDA_ARCHITECTURES="86;120a"` for an RTX 3060 plus RTX 5090), or use `CUDA_VISIBLE_DEVICES` to hide unsupported GPUs.
