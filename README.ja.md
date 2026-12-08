@@ -56,6 +56,22 @@ LinuxのCPU版は公開されているllama.cppからビルドできます。[�
 
 公開サンプル用バックエンドは、[Linux CUDAセットアップ](CUDA.md)の手順で公開ソースからビルドできます。
 
+## 複数GPUで動かす
+
+`--device cuda` を指定すると、ネイティブバックエンドから見えるCUDA GPUをすべて使い、モデルをレイヤー単位で分散します。既定では各GPUの空きメモリ量に応じて自動配分するため、容量の異なるGPUを混在させても追加指定は不要です。ループ層で論理レイヤー数が増えるモデルでは、物理ブロック単位で配分するため、ウェイトがすべて1枚目のGPUに集中しません。使用するGPUを絞る場合は、起動前に `CUDA_VISIBLE_DEVICES` を設定します。
+
+~~~sh
+./shino-engine devices
+./shino-engine chat model.photon --device cuda
+./shino-engine chat model.photon --device cuda --split-mode none --main-gpu 1
+~~~
+
+- `devices` はネイティブワーカーが検出した推論バックエンドとGPUを一覧表示します。
+- `--gpu-layers N` はGPUへ載せるレイヤー数を指定します。既定は全レイヤーです。
+- `--split-mode layer|none` は複数GPUへの分散方法を指定します。既定の `layer` が安全です。`none` は1枚のGPUにまとめます。
+- `--main-gpu N` は `--split-mode none` のときに使うGPUを指定します。
+- `--tensor-split W0,W1` は自動配分を上書きします（上級者向け）。値はllama.cppの論理レイヤー数に対応し、ループ層モデルでは拡張されるため、通常は自動配分の方が適切です。
+
 ## macOSでの準備（Apple Silicon CPU）
 
 Xcode Command Line Tools、CMake 3.20以降、Python 3.11以降を用意します。LinuxのCPU手順にある `python -m pip install ../llama.cpp/gguf-py` までを実行し、仮想環境と指定リビジョンのllama.cppを準備します。次のコマンドで、変換とチャットに使うCPUワーカー `.build/photon-core` をビルドします。
@@ -175,8 +191,11 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device cuda
 | `--output model.photon` | 変換後のファイル名を指定 |
 | `--output-dir ./models` | 変換後のファイルの保存先を指定 |
 | `--sidecar hierarchy.gguf` | 変換に使う階層追加重みを指定 |
+| `./shino-engine devices` | 検出された推論デバイスとGPUを一覧表示 |
 | `chat ... --prompt "こんにちは" --max-tokens 128` | 1回だけ応答を生成して終了 |
 | `chat ... --device cpu` / `--device cuda` / `--device gpu` | 推論デバイスを選択（`gpu`: CUDA、なければVulkanなどほかのGPU） |
+| `chat ... --device cuda --tensor-split W0,W1` | 複数GPUの自動配分を上書き（上級者向け） |
+| `chat ... --device cuda --split-mode none --main-gpu 1` | 1枚のGPUに固定 |
 | `chat ... --threads 4 --context 8192` | CPUスレッド数とコンテキスト長の上限を指定 |
 | `chat ... --bundle-cache ./cache` | 推論時の展開キャッシュを指定 |
 | `python3 converter.py inspect model.gguf` | GGUFのアーキテクチャやテンソル情報を表示 |

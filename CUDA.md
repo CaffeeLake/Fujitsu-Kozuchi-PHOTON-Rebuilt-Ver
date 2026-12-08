@@ -11,6 +11,8 @@
 - The `Inkling2-mini-unlock-PHOTON.photon` file from the [Hugging Face model page](https://huggingface.co/Kiyo1130/Inkling2-mini-unlock-PHOTON). The first run needs space for an additional unpacked copy of the roughly 17.6 GB bundle.
 - `120a` below is the architecture used in the RTX 5090 test. Other GPUs may require a different architecture value; other GPUs are not covered by this validation. For Windows (x64 or ARM64), see the Windows ARM64, Vulkan, and CUDA setup in [README.md](README.md).
 
+For Linux hosts with different CUDA GPU architectures, build kernels for every GPU selected at runtime (for example, `-DCMAKE_CUDA_ARCHITECTURES="86;120a"` for an RTX 3060 plus RTX 5090), or use `CUDA_VISIBLE_DEVICES` to hide unsupported GPUs.
+
 ## Build and run / ビルドと起動
 
 Set `CUDA_HOME` to your toolkit installation and `CUDA_LIB` to the directory containing `libcudart.so`, `libcublas.so`, and `libcublasLt.so`. Keep the CPU and CUDA build directories separate.

@@ -56,6 +56,22 @@ Linux CPU 版可使用公开的 llama.cpp 源码构建。[用于基准测试的 
 
 按照 [Linux CUDA 安装说明](CUDA.md) 从公开源码构建示例模型的后端。
 
+## 使用多块 GPU
+
+指定 `--device cuda` 后，Shino Engine 会使用原生后端可见的全部 CUDA GPU，并按层拆分模型。默认会根据各 GPU 的空闲显存自动分配，因此不同容量的 GPU 混用也无需额外参数。对于通过循环层扩展逻辑层数的模型，会按物理块分配，避免权重全部集中到第一块 GPU。若要限制可见的 GPU，请在启动前设置 `CUDA_VISIBLE_DEVICES`。
+
+~~~sh
+./shino-engine devices
+./shino-engine chat model.photon --device cuda
+./shino-engine chat model.photon --device cuda --split-mode none --main-gpu 1
+~~~
+
+- `devices` 列出原生程序检测到的推理后端与 GPU。
+- `--gpu-layers N` 指定放到 GPU 上的层数，默认加载全部层。
+- `--split-mode layer|none` 选择多 GPU 拆分方式，默认 `layer` 最稳妥；`none` 表示只用一块 GPU。
+- `--main-gpu N` 指定 `--split-mode none` 时使用的 GPU。
+- `--tensor-split W0,W1` 覆盖自动分配比例（高级）。数值对应 llama.cpp 的逻辑层数，循环层模型会扩展逻辑层，因此通常自动分配更合适。
+
 ## macOS 环境准备（Apple Silicon CPU）
 
 安装 Xcode Command Line Tools、CMake 3.20 或更高版本，以及 Python 3.11 或更高版本。按照 Linux CPU 步骤执行到 `python -m pip install ../llama.cpp/gguf-py`，准备好虚拟环境和指定版本的 llama.cpp 源码。运行以下命令，构建用于转换和聊天的 CPU 程序 `.build/photon-core`。
@@ -175,8 +191,11 @@ py -3.12 .\shino-engine chat .\.photon\model.photon --device cuda
 | `--output model.photon` | 指定转换后的文件名 |
 | `--output-dir ./models` | 指定转换输出目录 |
 | `--sidecar hierarchy.gguf` | 指定转换使用的层级权重 |
+| `./shino-engine devices` | 列出检测到的推理设备与 GPU |
 | `chat ... --prompt "你好" --max-tokens 128` | 生成一次回复后退出 |
 | `chat ... --device cpu` / `--device cuda` / `--device gpu` | 选择推理设备（`gpu`：CUDA，否则为 Vulkan 等其他 GPU） |
+| `chat ... --device cuda --tensor-split W0,W1` | 覆盖多 GPU 自动分配比例（高级） |
+| `chat ... --device cuda --split-mode none --main-gpu 1` | 固定使用一块 GPU |
 | `chat ... --threads 4 --context 8192` | 设置 CPU 线程数和上下文长度上限 |
 | `chat ... --bundle-cache ./cache` | 指定解包缓存位置 |
 | `python3 converter.py inspect model.gguf` | 查看 GGUF 架构和张量元数据 |

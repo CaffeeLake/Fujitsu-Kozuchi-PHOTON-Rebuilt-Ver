@@ -4,6 +4,8 @@
 
 - [PR #17](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/17) Windows向けCUDAビルドを追加。投稿者がWindows 11 ARM64（RTX Spark）で確認。Windows x64は未検証。 / Added Windows CUDA builds. Tested by the contributor on Windows 11 ARM64 (RTX Spark); Windows x64 is unverified. / 新增 Windows CUDA 构建。贡献者已在 Windows 11 ARM64（RTX Spark）上验证；Windows x64 尚未验证。
 
+- [PR #11](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/11) CUDAの複数GPUへの層配置とデバイス一覧を追加。 / Added CUDA multi-GPU layer placement and device listing. / 新增 CUDA 多 GPU 分层分配和设备列表。
+
 ## α1.1.1 — 2026-12-07
 
 [貢献者一覧 / Credits / 致谢](CREDITS.md)

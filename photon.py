@@ -13,6 +13,7 @@ from jinja2 import TemplateError
 
 from bundle import resolve
 from converter import DEFAULT_WORKER
+from gpu import add_arguments, arguments as gpu_arguments, require_gpu
 
 
 def chat_template(source):
@@ -49,8 +50,8 @@ def chat_template(source):
     return render
 
 
-def chat(worker,config,context,device,threads,max_tokens,prompt,render):
-    command=[str(worker.resolve()),"serve-internal",str(context),str(threads),device]
+def chat(worker,config,context,device,threads,max_tokens,prompt,render,gpu_options):
+    command=[str(worker.resolve()),"serve-internal",str(context),str(threads),device,*gpu_options]
     with subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                            encoding="utf-8",bufsize=1) as proc:
         try:
@@ -116,26 +117,45 @@ def chat_command(argv):
     parser.add_argument("bundle",type=Path)
     parser.add_argument("--worker",type=Path,default=DEFAULT_WORKER)
     parser.add_argument("--device",choices=("cpu","cuda","gpu"),default="cpu")
+    add_arguments(parser)
     parser.add_argument("--threads",type=int,default=4)
     parser.add_argument("--max-tokens",type=int,default=256)
     parser.add_argument("--context",type=int,default=65536)
     parser.add_argument("--prompt")
     parser.add_argument("--bundle-cache",type=Path,default=Path(".photon/bundles"))
     args=parser.parse_args(argv)
+    require_gpu(parser,args)
     config=resolve(args.bundle,args.bundle_cache)
     render=chat_template(Path(config["source"]["path"]))
-    chat(args.worker,config,args.context,args.device,args.threads,args.max_tokens,args.prompt,render)
+    chat(args.worker,config,args.context,args.device,args.threads,args.max_tokens,args.prompt,render,
+         gpu_arguments(args))
     return 0
 
 
+def devices_command(argv):
+    parser=argparse.ArgumentParser(prog=f"{Path(sys.argv[0]).name} devices",
+                                   description="List the inference devices visible to Shino Engine.")
+    parser.add_argument("--worker",type=Path,default=DEFAULT_WORKER)
+    args=parser.parse_args(argv)
+    return subprocess.run([str(args.worker.resolve()),"devices"],check=False).returncode
+
+
 def main():
+    if sys.argv[1:2]==["devices"]:
+        try:
+            return devices_command(sys.argv[2:])
+        except (OSError,ValueError,TypeError,RuntimeError,KeyboardInterrupt) as error:
+            print(f"shino-engine: {error}",file=sys.stderr)
+            return 1
     if sys.argv[1:2]==["chat"]:
         try:
             return chat_command(sys.argv[2:])
         except (OSError,ValueError,TypeError,KeyError,RuntimeError,EOFError,TemplateError,KeyboardInterrupt) as error:
             print(f"shino-engine: {error}",file=sys.stderr)
             return 1
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=argparse.ArgumentParser(description=__doc__,
+        epilog="Subcommands: 'chat MODEL [--device cpu|cuda|gpu]' to run a model, "
+               "'devices' to list inference devices")
     parser.add_argument("gguf",nargs="?",type=Path)
     parser.add_argument("--worker",type=Path,default=DEFAULT_WORKER)
     parser.add_argument("--output-dir",type=Path,default=Path(".photon"))
