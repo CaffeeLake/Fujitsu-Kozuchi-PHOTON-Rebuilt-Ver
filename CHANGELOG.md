@@ -2,6 +2,8 @@
 
 ## Unreleased / 未リリース / 尚未发布
 
+- [PR #25](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/25) オプションのPyTorch MTP校正で、次トークンの学習サンプルを一括生成し、Pythonループを削減。推論処理は変更なし。Inklingでの校正全体とGPUでの効果は未検証。 / Vectorized next-token sample packing for optional PyTorch MTP calibration. Inference is unchanged. End-to-end Inkling calibration and GPU performance remain unverified. / 对可选 PyTorch MTP 校准的后续 token 训练样本打包进行向量化。推理流程不变；尚未验证 Inkling 端到端校准及 GPU 性能。
+
 - [PR #23](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/23) Linux ARM64のNVIDIA GB10（DGX Spark相当）向けに `121a-real` のビルド指定を追記。投稿者が公開Inklingサンプルの起動と短文生成を確認。長文・速度・精度は未検証。 / Documented the `121a-real` build setting for NVIDIA GB10 (DGX Spark class) on Linux ARM64. The contributor verified startup and short generation with the public Inkling sample; long-context behavior, speed, and accuracy were not tested. / 补充了 Linux ARM64 上 NVIDIA GB10（DGX Spark 同级）的 `121a-real` 构建选项。贡献者验证了公开 Inkling 示例的启动及短文本生成；尚未验证长上下文、速度或准确率。
 
 ## α1.2.1 — 2026-12-08
