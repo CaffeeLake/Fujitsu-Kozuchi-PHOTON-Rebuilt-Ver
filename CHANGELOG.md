@@ -5,6 +5,9 @@
 - [PR #17](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/17) Windows向けCUDAビルドを追加。投稿者がWindows 11 ARM64（RTX Spark）で確認。Windows x64は未検証。 / Added Windows CUDA builds. Tested by the contributor on Windows 11 ARM64 (RTX Spark); Windows x64 is unverified. / 新增 Windows CUDA 构建。贡献者已在 Windows 11 ARM64（RTX Spark）上验证；Windows x64 尚未验证。
 
 - [PR #11](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/11) CUDAの複数GPUへの層配置とデバイス一覧を追加。 / Added CUDA multi-GPU layer placement and device listing. / 新增 CUDA 多 GPU 分层分配和设备列表。
+  - Linuxでは公開Inklingで、CPUのみ、RTX 5090単独、RTX 5090＋RTX 3060の3構成で短い応答を確認。2枚構成では両方にモデルが配置された。長文・速度・Windowsでの複数GPUは未検証。
+  - The public Inkling model produced a short response on Linux with CPU only, an RTX 5090, and an RTX 5090 plus RTX 3060. Both GPUs held model weights in the dual-GPU test. Long-context behavior, speed, and Windows multi-GPU remain unverified.
+  - 在 Linux 上使用公开的 Inkling 模型，在纯 CPU、单 RTX 5090 和 RTX 5090＋RTX 3060 三种配置中验证了简短回复。双卡测试中两张显卡均加载了模型权重。尚未验证长上下文、速度或 Windows 多 GPU。
 
 ## α1.1.1 — 2026-12-07
 
