@@ -630,7 +630,9 @@ private:
     }
 
     void attach(int index) {
-        require(index >= 0 && llama_batch_ext_set_pos(batch.get(), index, &position),
+        // Match llama.cpp text positions for M-RoPE embeddings. Scalar inputs read only p[0].
+        const llama_pos p[4] = {position, position, position, 0};
+        require(index >= 0 && llama_batch_ext_set_pos(batch.get(), index, p),
                 "could not append input to the Inkling batch");
         ++position;
     }

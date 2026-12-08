@@ -36,6 +36,8 @@ def model(path,architecture,split=False,context=1024):
     builder.add_head_count(2)
     builder.add_head_count_kv(2)
     builder.add_rope_dimension_count(head)
+    if architecture=="qwen2vl":
+        builder.add_rope_dimension_sections([2,3,3,0])
     builder.add_rope_freq_base(10000)
     builder.add_layer_norm_rms_eps(1e-5)
     builder.add_tokenizer_model("llama")
@@ -51,6 +53,8 @@ def model(path,architecture,split=False,context=1024):
             "{% if reasoning_effort is defined and reasoning_effort is not none and reasoning_effort != 'off' %}"
             "{{ raise_exception('unsupported reasoning effort') }}{% endif %}"
             "{% for message in messages %}{{ message.content }}\n{% endfor %}")
+    # Use a stronger attention signal in the multi-axis text-position check.
+    scale=0.2 if architecture=="qwen2vl" else 0.025
     rng=np.random.default_rng(7)
     for name,shape in {
         "token_embd.weight":(size,width),"output.weight":(size,width),
@@ -59,7 +63,7 @@ def model(path,architecture,split=False,context=1024):
         "blk.0.ffn_gate.weight":(ffn,width),"blk.0.ffn_up.weight":(ffn,width),
         "blk.0.ffn_down.weight":(width,ffn),
     }.items():
-        builder.add_tensor(name,rng.normal(0,.025,shape).astype(np.float32))
+        builder.add_tensor(name,rng.normal(0,scale,shape).astype(np.float32))
     for name in ("output_norm.weight","blk.0.attn_norm.weight","blk.0.ffn_norm.weight"):
         builder.add_tensor(name,np.ones(width,dtype=np.float32))
     if architecture=="qwen2":
@@ -116,6 +120,11 @@ def cmd(*args,input=None,success=True):
 def main():
     with tempfile.TemporaryDirectory() as temporary:
         directory=Path(temporary)
+        mrope=directory/"qwen2vl.gguf"
+        model(mrope,"qwen2vl")
+        probe=subprocess.run([DEFAULT_WORKER,"check-portable",mrope],
+                             capture_output=True,text=True,check=True,timeout=45)
+        assert json.loads(probe.stdout)["embedding_interface"]=="direct"
         cases={}
         for architecture in ("llama","qwen2"):
             case=directory/architecture
