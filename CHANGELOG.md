@@ -1,6 +1,6 @@
 # Changelog / 更新履歴 / 更新日志
 
-## 未リリース / Unreleased / 未发布
+## α1.2.1 — 2026-12-08
 
 - [PR #22](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/22) オプションのPyTorch MTP校正で、語彙全体への投影前に有効な位置だけを選び、一時メモリを削減。合成CPUテストでピークRAMが約14%減り、同一のQwen2.5-0.5Bから変換した .photon は前後で完全一致。実モデル変換全体のRAMとCUDAのVRAM削減率は未検証。 / Reduced temporary memory in optional PyTorch MTP calibration by selecting valid positions before vocabulary projection. Synthetic CPU tests used about 14% less peak RAM, and Qwen2.5-0.5B produced byte-identical .photon files. End-to-end conversion RAM and CUDA VRAM savings are unverified. / 在可选的 PyTorch MTP 校准中，于词表投影前筛选有效位置以减少临时内存。合成 CPU 测试的峰值内存降低约 14%，Qwen2.5-0.5B 转换前后方案生成的 .photon 文件逐字节一致。尚未验证实际模型端到端转换内存及 CUDA 显存降幅。
 

@@ -9,7 +9,9 @@ PHOTON Rebuiltは、PHOTONの公開論文を参考にした独自実装です。
 
 PHOTON Rebuiltは、対応するGGUFテキストモデルを `.photon` に変換し、PHOTON HierGenでローカル推論を行うプロジェクトです。**Shino Engine** は、`.photon` を実行するランタイムです。元モデルの重み、階層追加重み、実行設定を一つのファイルに収録します。元の重みはバイト単位でそのまま格納します。
 
-## α1.2（試験版）
+## α1.2.1（試験版）
+
+α1.2.1では、オプションのPyTorch MTP校正のメモリ使用量を削減しました。
 
 α1.2ではWindowsのCUDAビルドに対応しました。投稿者がWindows 11 ARM64で確認済みで、Windows x64は未検証です。詳しくは[更新履歴](CHANGELOG.md)をご覧ください。
 

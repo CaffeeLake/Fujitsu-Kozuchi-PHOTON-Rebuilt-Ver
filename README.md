@@ -9,9 +9,11 @@ This is an unofficial implementation, not an official Fujitsu project.
 
 PHOTON Rebuilt converts compatible GGUF text models into `.photon` bundles for local inference with PHOTON HierGen. **Shino Engine** is the runtime that runs these bundles. A bundle contains the original model weights, hierarchy weights, and runtime configuration. The original weights are stored byte for byte.
 
-## α1.2 (experimental)
+## α1.2.1 (experimental)
 
-New in α1.2: Windows CUDA builds (verified by the contributor on Windows 11 ARM64; Windows x64 is not yet verified). See the [Windows setup](#windows-arm64-vulkan-and-cuda-setup) and [changelog](CHANGELOG.md).
+α1.2.1 reduces memory use in optional PyTorch MTP calibration. See the [changelog](CHANGELOG.md) for the scope and test results.
+
+α1.2 added Windows CUDA builds (verified by the contributor on Windows 11 ARM64; Windows x64 is not yet verified). See the [Windows setup](#windows-arm64-vulkan-and-cuda-setup) and [changelog](CHANGELOG.md).
 
 New in α1.1.1: Apple Silicon CPU builds, Windows ARM64 and Vulkan support, and calibration and diagnostic updates. See the [changelog](CHANGELOG.md).
 
