@@ -2,6 +2,10 @@
 
 ## α1.2 — 2026-12-08
 
+- **日本語:** Gemma 4のユーザー区切りを認識し、圧縮後に質問と指示を復元できるよう修正。GGUFのチャットテンプレートからユーザー本文の範囲を確実に特定できる場合だけ、その情報を推論エンジンに渡します。曖昧な場合は従来の処理に戻り、Inklingの処理経路は変えていません。CPUでの数値抽出はGemma 4 E2B・E4Bともに0/3→3/3。長文読解全般への効果は未検証です。
+- **English:** Recognize Gemma 4 user-turn delimiters and restore questions and instructions after compression. Pass the user content span to the inference engine only when it can be identified reliably from the GGUF chat template. Otherwise, keep the previous behavior; the Inkling path is unchanged. In a CPU numeric-extraction check, Gemma 4 E2B and E4B each improved from 0/3 to 3/3. General long-context reading remains unverified.
+- **简体中文:** 识别 Gemma 4 的用户轮次边界，在压缩后恢复问题与指令。仅在能从 GGUF 聊天模板可靠确定用户正文范围时将其传给推理引擎，否则沿用原有处理；Inkling 路径不变。CPU 数值提取测试中，Gemma 4 E2B 和 E4B 均从 0/3 提升至 3/3。尚未验证通用长文本阅读效果。
+
 - [PR #18](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/18) 非Inklingモデルの圧縮後の読解を改善。未学習の潜在情報を渡さず、検索結果と質問・指示を復元する処理を修正。投稿者がQwen2.5-1.5Bで確認。 / Improved compressed-prompt reading on non-Inkling models by skipping untrained latent prefixes and restoring evidence and instructions. Verified by the contributor on Qwen2.5-1.5B. / 改进非 Inkling 模型压缩后的阅读，跳过未训练的潜在前缀，并恢复证据与指令。贡献者已在 Qwen2.5-1.5B 上验证。
 - [PR #19](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/19) M-RoPEの直接埋め込みに渡すテキスト位置を修正し、互換性の回帰テストを追加。 / Fixed text positions for direct M-RoPE embeddings and added a compatibility regression test. / 修正 M-RoPE 直接嵌入的文本位置，并添加兼容性回归测试。
 

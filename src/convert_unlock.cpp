@@ -869,10 +869,16 @@ static std::string detokenize(const llama_vocab * vocab, const std::vector<llama
 // A compact side channel for information that pooling into a latent can erase.
 // Keep only query-term IDs per input position, and copy a bounded span of
 // original token IDs back into the decoder when it has left the exact window.
+struct RenderedUserSpan {
+    int begin = 0;
+    int end = 0;
+};
+
 class PromptRecall {
 public:
-    PromptRecall(const llama_vocab * vocab, const std::vector<llama_token> & prompt, int limit)
-        : vocab(vocab), prompt(prompt), limit(limit) {
+    PromptRecall(const llama_vocab * vocab, const std::vector<llama_token> & prompt, int limit,
+                 RenderedUserSpan rendered = {})
+        : vocab(vocab), prompt(prompt), limit(limit), rendered(rendered) {
         if (limit == 0) {
             return;
         }
@@ -1136,7 +1142,8 @@ public:
         const auto & s = span();
         if (s.kind != UserSpan::Kind::chatml &&
             s.kind != UserSpan::Kind::llama3 &&
-            s.kind != UserSpan::Kind::gemma) {
+            s.kind != UserSpan::Kind::gemma &&
+            s.kind != UserSpan::Kind::framed) {
             return {0, 0};
         }
         if (s.content_start <= s.turn_start || s.content_start - s.turn_start > 16) {
@@ -1323,7 +1330,7 @@ public:
 
 private:
     struct UserSpan {
-        enum class Kind { none, inkling, chatml, llama3, gemma, plain };
+        enum class Kind { none, inkling, chatml, llama3, gemma, framed, plain };
         Kind kind = Kind::none;
         int turn_start = 0;
         int content_start = 0;
@@ -1360,6 +1367,17 @@ private:
     const UserSpan & span() const {
         if (!span_ready) {
             user_span = detect_user_span();
+            if (rendered.end > rendered.begin && user_span.kind != UserSpan::Kind::inkling) {
+                // Preserve recognized user markers only when the template-derived
+                // boundary confirms them. Ignore role-like strings in documents.
+                const bool marker_matches = user_span.kind != UserSpan::Kind::plain &&
+                    user_span.kind != UserSpan::Kind::none &&
+                    std::abs(user_span.content_start - rendered.begin) <= 1 &&
+                    std::abs(user_span.content_end - rendered.end) <= 1;
+                user_span = {UserSpan::Kind::framed,
+                    marker_matches ? std::min(user_span.turn_start, rendered.begin) : rendered.begin,
+                    rendered.begin, rendered.end};
+            }
             span_ready = true;
         }
         return user_span;
@@ -1469,6 +1487,12 @@ private:
             return found;
         }
 
+        // Gemma 4 renamed the role delimiters while retaining the same framing.
+        if (auto found = match_role_newline(UserSpan::Kind::gemma, "<|turn>", "<turn|>");
+            found.kind != UserSpan::Kind::none) {
+            return found;
+        }
+
         // 5. Text-level chat template fallback + plain-text fallback.
         std::unordered_map<llama_token, std::string> cache;
         std::string full_text;
@@ -1534,6 +1558,12 @@ private:
         }
         if (auto found = match_text_template(UserSpan::Kind::gemma, "<start_of_turn>user\n",
                                              "<start_of_turn>user\r\n", "<end_of_turn>", "<start_of_turn>", false);
+            found.kind != UserSpan::Kind::none) {
+            return found;
+        }
+
+        if (auto found = match_text_template(UserSpan::Kind::gemma, "<|turn>user\n",
+                                             "<|turn>user\r\n", "<turn|>", "<|turn>", false);
             found.kind != UserSpan::Kind::none) {
             return found;
         }
@@ -1778,6 +1808,7 @@ private:
     const llama_vocab * vocab;
     const std::vector<llama_token> & prompt;
     int limit;
+    RenderedUserSpan rendered;
     mutable bool span_ready = false;
     mutable UserSpan user_span;
     int archive_end = 0;
@@ -2097,6 +2128,37 @@ static std::vector<llama_token> tokenize(llama_model * model, const std::string 
     return prompt;
 }
 
+// Project byte offsets from the rendered template onto the already-tokenized
+// prompt. A boundary-spanning token belongs to the span at the start, but not
+// at the end: avoid feeding a following role marker into retrieval.
+static RenderedUserSpan rendered_user_span(llama_model * model, const std::string & text,
+                                            const std::vector<llama_token> & prompt,
+                                            const json & bounds) {
+    if (!bounds.is_array() || bounds.size() != 2 ||
+        !bounds[0].is_number_integer() || !bounds[1].is_number_integer()) return {};
+    const auto begin = bounds[0].get<int64_t>();
+    const auto end = bounds[1].get<int64_t>();
+    if (begin < 0 || end <= begin || end > static_cast<int64_t>(text.size())) return {};
+    const auto utf8_boundary = [&](int64_t offset) {
+        return offset == static_cast<int64_t>(text.size()) ||
+               (static_cast<unsigned char>(text[offset]) & 0xc0) != 0x80;
+    };
+    if (!utf8_boundary(begin) || !utf8_boundary(end)) return {};
+    const auto * vocab = llama_model_get_vocab(model);
+    const auto align = [&](int64_t bytes) {
+        if (bytes == static_cast<int64_t>(text.size())) return static_cast<int>(prompt.size());
+        const int count = -llama_tokenize(vocab, text.data(), bytes, nullptr, 0, true, true);
+        if (count < 0 || count > static_cast<int>(prompt.size()) + 8) return -1;
+        std::vector<llama_token> prefix(count);
+        if (llama_tokenize(vocab, text.data(), bytes, prefix.data(), count, true, true) != count) return -1;
+        const auto mismatch = std::mismatch(prefix.begin(), prefix.end(), prompt.begin(), prompt.end());
+        if (prefix.end() - mismatch.first > 8) return -1;
+        return static_cast<int>(mismatch.second - prompt.begin());
+    };
+    const int a = align(begin), b = align(end);
+    return a >= 0 && b > a ? RenderedUserSpan{a, b} : RenderedUserSpan{};
+}
+
 class Runtime {
 public:
     explicit Runtime(json config, const GpuOptions & options = {})
@@ -2122,10 +2184,10 @@ public:
     json generate(const std::vector<llama_token> & prompt, int budget, int threads,
                   llama_sampler * sampler = nullptr, const TextBoundary & boundary = {},
                   const TokenObserver & observe = {}, ResponseStarts starts = {},
-                  SamplingParams sampling = {}) {
+                  SamplingParams sampling = {}, RenderedUserSpan rendered = {}) {
         if (learned) {
             return hiergen(*learned, weights, model.get(), prompt, budget, threads, sampler, boundary,
-                           observe, std::move(starts), nullptr, sampling);
+                           observe, std::move(starts), nullptr, sampling, rendered);
         }
         if (retrofit) {
             return generate_retrofit(*retrofit, weights, model.get(), prompt, budget, threads, sampler,
@@ -2611,6 +2673,7 @@ static void worker(json config, int context, int threads, GpuOptions options, bo
         int budget;
         bool stream, framed, stop_at_text_end, reference, omit_initial_prefix;
         std::vector<llama_token> prompt;
+        RenderedUserSpan rendered;
         ResponseStarts starts;
         float temperature, top_p;
         uint32_t seed;
@@ -2716,6 +2779,8 @@ static void worker(json config, int context, int threads, GpuOptions options, bo
                 text = request.at("prompt").get<std::string>();
             }
             prompt = tokenize(runtime.get(), text, context_limit - 1);
+            if (portable && request.contains("rendered_user_bytes"))
+                rendered = rendered_user_span(runtime.get(), text, prompt, request["rendered_user_bytes"]);
             budget = std::min(requested, context_limit - static_cast<int>(prompt.size()));
             if (offline_probe && request.value("state_footprint", false)) {
                 require(!stream, "state footprint is an offline diagnostic");
@@ -2779,7 +2844,7 @@ static void worker(json config, int context, int threads, GpuOptions options, bo
                 : reference
                     ? full_context(runtime.get(), prompt, budget, threads, sampler.get(), boundary, observe, std::move(starts))
                     : runtime.generate(prompt, budget, threads, sampler.get(), boundary, observe, std::move(starts),
-                                       SamplingParams{temperature, top_p, seed});
+                                       SamplingParams{temperature, top_p, seed}, rendered);
             if (framed) {
                 result["text"] = detokenize(vocab, result.at("tokens").get<std::vector<llama_token>>(), true);
             }

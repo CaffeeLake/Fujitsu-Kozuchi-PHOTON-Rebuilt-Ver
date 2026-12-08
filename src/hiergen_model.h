@@ -556,7 +556,7 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
                     llama_sampler * sampler, const TextBoundary & boundary,
                     const TokenObserver & observe, ResponseStarts starts,
                     const std::vector<llama_token> * teacher = nullptr,
-                    SamplingParams sampling = {}) {
+                    SamplingParams sampling = {}, RenderedUserSpan rendered = {}) {
     using Clock = std::chrono::steady_clock;
     const auto started = Clock::now();
     const int chunk = hierarchy.chunk;
@@ -588,7 +588,7 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
                   use_mtp ? hierarchy.mtp_steps : 0);
     const auto before_prefill = Clock::now();
     ResponsePrefix response(std::move(starts));
-    PromptRecall recall(vocab, prompt, tools.empty() ? hierarchy.retrieval_tokens : 0);
+    PromptRecall recall(vocab, prompt, tools.empty() ? hierarchy.retrieval_tokens : 0, rendered);
     const int instruction_start = instruction_budget ? recall.last_instruction_start(instruction_budget) : length;
     const auto [user_hdr_begin, user_hdr_end] = recall.user_header_range();
     const bool use_latent_prefix = hierarchy.has_learned_converter() || teacher != nullptr;
@@ -894,6 +894,8 @@ static json hiergen(const LearnedHierarchy & hierarchy, Weights & weights, llama
         result["mtp_accepted"] = mtp_accepted;
         result["mtp_verify_batches"] = mtp_verify_batches;
     }
+    if (rendered.end > rendered.begin)
+        result["rendered_user_span_tokens"] = rendered.end - rendered.begin;
     if (teacher) result["teacher_nll"] = teacher_nll;
     return result;
 }

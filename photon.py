@@ -4,6 +4,7 @@ import codecs
 from datetime import datetime
 import json
 from pathlib import Path
+from uuid import uuid4
 import re
 import subprocess
 import sys
@@ -47,7 +48,46 @@ def chat_template(source):
         if architecture=="inkling2_loop" and text.endswith("<|end_message|>"):
             text+="<|message_model|><|content_text|>"
         return text
+    render.preserve_inkling = architecture == "inkling2_loop"
     return render
+
+
+def render_request(render, history):
+    if render is None:
+        return {"messages": history}
+    text = render(history)
+    request = {"prompt": text}
+    if getattr(render, "preserve_inkling", False):
+        return request
+    # Use the GGUF's actual rendering, not an architecture-name whitelist.
+    # Do not send a modified prompt, and fall back if the template changes it.
+    last = next((i for i in range(len(history)-1, -1, -1)
+                 if history[i]["role"] == "user"), None)
+    if last is None:
+        return request
+    content = history[last]["content"].strip()
+    if not content:
+        return request
+    nonce = uuid4().hex
+    start, end = f"PHOTON{nonce}START", f"PHOTON{nonce}END"
+    body = history[last]["content"]
+    left, right = len(body)-len(body.lstrip()), len(body.rstrip())
+    probe_history = list(history)
+    probe_history[last] = {**history[last], "content":
+        body[:left] + start + body[left:right] + end + body[right:]}
+    try:
+        probe = render(probe_history)
+    except (TemplateError, ValueError, TypeError):
+        return request
+    if probe.count(start) != 1 or probe.count(end) != 1:
+        return request
+    before, marked = probe.split(start)
+    middle, after = marked.split(end) if end in marked else ("", "")
+    if not middle or before + middle + after != text:
+        return request
+    request["rendered_user_bytes"] = [len(before.encode("utf-8")),
+                                      len((before + middle).encode("utf-8"))]
+    return request
 
 
 def chat(worker,config,context,device,threads,max_tokens,prompt,render,gpu_options):
@@ -75,7 +115,7 @@ def chat(worker,config,context,device,threads,max_tokens,prompt,render,gpu_optio
                 else:
                     text=prompt
                 history.append({"role":"user","content":text})
-                document={"prompt":render(history)} if render else {"messages":history}
+                document=render_request(render, history)
                 request={**document,"budget":max_tokens,"stream":True,
                          "temperature":0,"top_p":1,"seed":42}
                 proc.stdin.write(json.dumps(request,ensure_ascii=False)+"\n")
