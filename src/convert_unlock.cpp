@@ -1218,7 +1218,14 @@ public:
         }
         for (int i = newest_text - 1; i >= search_lo; --i) {
             const auto text = piece(prompt[i]);
-            if (text.find('\n') != std::string::npos) {
+            const auto newline = text.find('\n');
+            if (i == newest_text - 1 && newline != std::string::npos &&
+                text.find_first_not_of(" \t\r\n", newline) == std::string::npos) {
+                // Some tokenizers merge final punctuation and a trailing newline.
+                // That ends the current line, rather than introducing a new one.
+                continue;
+            }
+            if (newline != std::string::npos) {
                 return text.back() == '\n' ? i + 1 : i;
             }
         }
