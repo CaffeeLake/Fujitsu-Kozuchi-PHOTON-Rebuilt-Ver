@@ -2,6 +2,8 @@
 
 ## Unreleased / 未リリース / 尚未发布
 
+## α1.3 — 2026-12-10
+
 - [PR #30](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/30) 見出し末尾の only を考慮し、復元トークン数・バイト数を増やさず除外を反映。 / Honor terminal «only» in selected headings without increasing recall tokens or bytes. / 处理标题末尾的 only，并保持恢复的 token 数和字节数不增加。
 - [PR #31](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/31) 句読点と末尾改行が同一トークンのときも、上限内の指示を保持。 / Preserve bounded instructions when punctuation and the final newline share a token. / 标点与末尾换行合为同一 token 时，在原预算内保留指令。
 - [PR #32](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/32) 圧縮境界をまたぐ記録だけを連結し、除外判定を維持。 / Bridge only archived records that cross the cutoff, retaining record exclusions. / 仅桥接跨越截断边界的记录，并保留排除判断。
