@@ -9,9 +9,13 @@ This is an unofficial implementation, not an official Fujitsu project.
 
 PHOTON Rebuilt converts compatible GGUF text models into `.photon` bundles for local inference with PHOTON HierGen. **Shino Engine** is the runtime that runs these bundles. A bundle contains the original model weights, hierarchy weights, and runtime configuration. The original weights are stored byte for byte.
 
-## α1.2.2 (experimental)
+## α1.3 (experimental prerelease)
 
-This release adds [PHOTON-Adapter](PHOTON-ADAPTER.md) as a separate research tool and [HPC mock and dry-run tools](HPC-AGENT.md). Neither is used by normal `.photon` conversion or inference. No long-context accuracy improvement has been demonstrated.
+[α1.3 release notes](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/releases/tag/v1.3-alpha) · [Changelog](CHANGELOG.md)
+
+This release fixes strict C++17 build compatibility and several issues in record recall and instruction retention. Short generation was verified on CPU and CUDA; long-context reading improvements have not been established.
+
+α1.2.2 added [PHOTON-Adapter](PHOTON-ADAPTER.md) as a separate research tool and [HPC mock and dry-run tools](HPC-AGENT.md). Neither is used by normal `.photon` conversion or inference. No long-context accuracy improvement has been demonstrated.
 
 α1.2.1 reduces memory use in optional PyTorch MTP calibration. See the [changelog](CHANGELOG.md) for the scope and test results.
 
