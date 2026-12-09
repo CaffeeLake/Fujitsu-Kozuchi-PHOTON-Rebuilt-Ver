@@ -9,3 +9,5 @@ configs/hpc.local.yaml
 /runtime/build/
 __pycache__/
 photon-worker
+
+.tools/
