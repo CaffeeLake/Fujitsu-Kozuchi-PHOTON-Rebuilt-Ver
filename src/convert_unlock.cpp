@@ -1673,6 +1673,19 @@ private:
         return end > 48 ? std::string_view{} : line.substr(0,end);
     }
 
+    // Reference IDs use ASCII letters, digits, hyphens and underscores.
+    // A clipped token window is not an identifier boundary.
+    static bool reference_char(unsigned char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+               (c >= '0' && c <= '9') || c == '-' || c == '_';
+    }
+
+    static bool reference_boundary(std::string_view text, size_t first, size_t last,
+                                   bool left_continues, bool right_continues) {
+        return !(first ? reference_char(text[first - 1]) : left_continues) &&
+               !(last < text.size() ? reference_char(text[last]) : right_continues);
+    }
+
     void build_records(int begin, int end) {
         record_prompt_end = end;
         records.clear();
@@ -1697,13 +1710,27 @@ private:
                  })) lines.pop_back();
         if (lines.size() < 3) return;
         const int query_start = std::max(lines.back().first, end - 128);
+        const auto reference_continues = [&](int token, int step) {
+            for (int i = token; i >= begin && i < end; i += step) {
+                if (llama_vocab_is_control(vocab, prompt[i])) return false;
+                const auto & text = cache.at(prompt[i]);
+                if (!text.empty()) return reference_char(step < 0 ? text.back() : text.front());
+            }
+            return false;
+        };
+        const int query_begin = std::max(lines.back().first, end - 256);
         std::string query_text;
-        for (int i = std::max(lines.back().first, end - 256); i < end; ++i) query_text += cache.at(prompt[i]);
+        for (int i = query_begin; i < end; ++i) query_text += cache.at(prompt[i]);
         const auto labels = excluded_labels(query_text);
-        static const std::regex reference_pattern(R"([[:alpha:]][[:alnum:]]{0,15}[-_][0-9][[:alnum:]-]{1,20})");
+        static const std::regex reference_pattern(R"([A-Za-z][A-Za-z0-9]{0,15}[-_][0-9][A-Za-z0-9-]{1,20})");
+        const bool query_left_continues = reference_continues(query_begin - 1, -1);
         std::vector<std::string> references;
         for (std::sregex_iterator it(query_text.begin(),query_text.end(),reference_pattern), last;
-             it != last; ++it) references.push_back(it->str());
+             it != last; ++it) {
+            const size_t start = it->position();
+            if (reference_boundary(query_text, start, start + it->length(), query_left_continues, false))
+                references.push_back(it->str());
+        }
         std::unordered_map<std::string,int> query;
         std::unordered_map<uint64_t,int> phrases;
         const auto join = [](llama_token a, llama_token b) {
@@ -1772,7 +1799,13 @@ private:
                 return heading.find(label) != std::string_view::npos;
             });
             const bool has_reference = std::any_of(references.begin(),references.end(),[&](const std::string & ref) {
-                return raw.find(ref) != std::string::npos;
+                for (size_t start = raw.find(ref); start != std::string::npos; start = raw.find(ref, start + 1)) {
+                    const size_t stop = start + ref.size();
+                    if (reference_boundary(raw, start, stop,
+                            start == 0 && reference_continues(line.first - 1, -1),
+                            stop == raw.size() && reference_continues(line.second, 1))) return true;
+                }
+                return false;
             });
             records.push_back({a,b,terms,score,excluded,has_reference});
         }
