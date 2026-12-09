@@ -320,17 +320,28 @@ def train(args,source,source_sha,path):
                         mtp_steps=mtp_steps,mtp_rank=mtp_rank).to(device)
     before=evaluate(model,hierarchy,validation,args.tail,device)
     if not np.isfinite(before):raise ValueError("non-finite held-out calibration metric")
+    init_state={k:v.detach().cpu().clone() for k,v in hierarchy.state_dict().items()}
+    # Zero-summary ablation: null latents. Prefer when short calibration cannot beat it.
+    with torch.no_grad():
+        hierarchy.converter_gate.zero_()
+        hierarchy.converter_bias.zero_()
+        hierarchy.converter_up.weight.zero_()
+    zero_nll=evaluate(model,hierarchy,validation,args.tail,device)
+    zero_state={k:v.detach().cpu().clone() for k,v in hierarchy.state_dict().items()}
     best_nll,best_gain=before,1.0
-    best_state={k:v.detach().cpu().clone() for k,v in hierarchy.state_dict().items()}
+    best_state={k:v.clone() for k,v in init_state.items()}
+    if np.isfinite(zero_nll) and zero_nll<best_nll:
+        best_nll,best_gain=zero_nll,0.0
+        best_state={k:v.clone() for k,v in zero_state.items()}
     for gain in (0.1,0.3):
         with torch.no_grad():
+            hierarchy.load_state_dict({k:v.to(device) for k,v in zero_state.items()})
             hierarchy.converter_gate.fill_(gain)
         score=evaluate(model,hierarchy,validation,args.tail,device)
         if np.isfinite(score) and score<best_nll:
             best_nll,best_gain=score,gain
             best_state={k:v.detach().cpu().clone() for k,v in hierarchy.state_dict().items()}
-    with torch.no_grad():
-        hierarchy.converter_gate.fill_(best_gain)
+    hierarchy.load_state_dict({k:v.to(device) for k,v in best_state.items()})
     teachers=teacher_targets(model,training,args.chunk,args.tail,device)
     base_params=[p for name,p in hierarchy.named_parameters() if not name.startswith("mtp_")]
     optimizer=torch.optim.AdamW(base_params,lr=args.lr,weight_decay=0.0)
@@ -353,11 +364,25 @@ def train(args,source,source_sha,path):
                 best_state={k:v.detach().cpu().clone() for k,v in hierarchy.state_dict().items()}
     hierarchy.load_state_dict({k:v.to(device) for k,v in best_state.items()})
     after=best_nll
+    rolled_back_to_zero=False
+    # Never ship a sidecar worse than the zero-summary ablation or the pre-train baseline.
+    if np.isfinite(zero_nll) and (not np.isfinite(after) or after>zero_nll+1e-12):
+        hierarchy.load_state_dict({k:v.to(device) for k,v in zero_state.items()})
+        after=zero_nll
+        rolled_back_to_zero=True
+    elif not np.isfinite(after) or after>before+1e-12:
+        with torch.no_grad():
+            hierarchy.converter_gate.fill_(1.0)
+            hierarchy.converter_bias.zero_()
+            hierarchy.converter_up.weight.zero_()
+        after=before
     audit={"validation_nll_initial":before,"validation_nll_final":after,
+           "validation_nll_zero_summary":float(zero_nll) if np.isfinite(zero_nll) else None,
+           "rolled_back_to_zero_summary":rolled_back_to_zero,
            "train_examples":len(training),"validation_examples":len(validation),"seed":42}
     if not np.isfinite(after):
         raise ValueError("non-finite held-out calibration metric")
-    if mtp_steps>0:
+    if mtp_steps>0 and not rolled_back_to_zero:
         audit.update(train_mtp(model,hierarchy,training,validation,args.tail,args.steps,args.lr,device))
     for label,file in (("train",args.train),("validation",args.validation)):
         with file.open("rb") as stream:audit[label+"_sha256"]=hashlib.file_digest(stream,"sha256").hexdigest()

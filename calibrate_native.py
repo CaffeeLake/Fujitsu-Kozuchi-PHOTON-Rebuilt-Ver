@@ -135,9 +135,12 @@ def train(args, source, source_sha, output):
                 except subprocess.TimeoutExpired:
                     engine.kill()
                     engine.wait()
+    rolled_back_to_zero = point == zero_point
     audit = {"backend": "native", "device": args.calibration_device, "train_examples": len(training),
              "validation_examples": len(validation), "train_examples_used": len(training),
              "validation_nll_initial": before, "validation_nll_final": after,
+             "validation_nll_zero_summary": zero_val,
+             "rolled_back_to_zero_summary": rolled_back_to_zero,
              "pooling_slope": point[0], "prefix_gain": point[1], "prefix_taper": point[2],
              "train_sha256": digest(args.train), "validation_sha256": digest(args.validation)}
     write_sidecar(output, source_sha, config, audit, parameters(*point))

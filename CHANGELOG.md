@@ -1,5 +1,20 @@
 # Changelog / 更新履歴 / 更新日志
 
+## α1.3-dev — PHOTON-Adapter Phase 1 / Phase 2 scaffold
+
+- [PHOTON-ADAPTER.md](PHOTON-ADAPTER.md) v2 再設計を追加。長文要約が凍結ベースに届かない現状を明記し、Encoder 本格学習 → 必要時のみ LoRA の段階計画を定義。 / Documented the v2 PHOTON-Adapter redesign: honest long-context gap, encoder-first training, optional decoder LoRA. / 补充 v2 PHOTON-Adapter 重设计说明：如实记录长文传递不足，并以 Encoder 优先、可选 LoRA 为阶段计划。
+- README（日/英/中）に「要約内容は現状ほぼ伝達されない」を追記。 / Stated in all READMEs that summary content usually does not transfer under default α calibration. / 在三语 README 中写明默认 α 校准下摘要内容通常无法传递。
+- `tests/summary_ablation.py` で要約ゼロ vs 校正済み NLL 比較を標準化。 / Added a zero-summary vs calibrated NLL diagnostic. / 新增摘要置零与校准 sidecar 的 NLL 对比诊断。
+- torch / native 校正に `validation_nll_zero_summary` と要約ゼロへの自動ロールバックを追加。 / Calibration now records zero-summary NLL and rolls back when calibration is worse. / 校准现记录摘要置零 NLL，并在变差时自动回滚。
+- `photon_adapter/` に Hierarchical Encoder・Soft Prompt / Cross-Attention・Encoder-only 学習・Phase 3 LoRA スタブを追加（ランタイム配線は未完了）。 / Added the `photon_adapter/` scaffold (runtime wiring still incomplete). / 新增 `photon_adapter/` 骨架（运行时接线尚未完成）。
+- ICAE / OpenPHOTON 知見を取り込み: `train_staged.py`（S1 hidden → S2 ICAE → S3 NTP+KL）、圧縮比ガイド（≈4×）、`tests/adapter_bench.py`（要約ゼロ vs EM/F1）。 / Added staged ICAE/OpenPHOTON training, ~4× compression guidance, and adapter_bench diagnostics. / 加入分阶段 ICAE/OpenPHOTON 训练、约 4× 压缩指引，以及 adapter_bench 诊断。
+- ICAE P0: `train_icae.py`（LoRA Encoder + memory slots、全文AE `[AE]`、Gisting型 原文遮断QA）。 / Added ICAE P0 trainer with LoRA encoder, full AE, and isolated QA. / 新增 ICAE P0 训练器（LoRA Encoder、全文 AE、原文隔离 QA）。
+- greedy 事実想起を主指標化: `fact_recall_scores` / `recipe_sweep`（soft=64/128/256 を primary_score で順位付け）、`train_icae --select-by greedy_fact`。 / Rank recipes by greedy fact recall instead of NTP alone. / 以 greedy 事实召回为主指标进行压缩比配方选择。
+- HPC 指揮制御: `hpc_agent/`（リサーチャーエージェント + Mock/Slurm-SSH バックエンド + ガードレール）、設計は [HPC-AGENT.md](HPC-AGENT.md)。 / Added researcher agent that orchestrates external HPC sims with budget guardrails. / 新增可指挥外部 HPC 数值仿真的研究型智能体（含预算护栏）。
+- Vast.ai 段階検証プレイブック [VAST-PLAYBOOK.md](VAST-PLAYBOOK.md)（ローカル gate → 単機 GPU → H200×8、HPC は別枠で易しい FEM から）。 / Staged Vast.ai playbook: local gates before multi-GPU; HPC themes ladder. / 分阶段 Vast 验证手册。
+- ローカル digit_em 狙い: `fact_lines` コーパス、AE の事実スパン偏り、`fact-ae-weight`。 / Local fact-biased AE to push greedy digit/field recall. / 本地事实偏置 AE，推动 digit/field 召回。
+- KV 注入試作 `--inject kv`、継続学習 `--init-adapter`。Vast 後の GitHub 出し分けを [VAST-PLAYBOOK.md](VAST-PLAYBOOK.md) に記載。 / KV inject prototype + warm-start; documented GitHub artifact placement. / KV 注入原型与热启动；文档化 GitHub 成果放置。
+
 ## α1.2 — 2026-12-08
 
 - [PR #18](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/18) 非Inklingモデルの圧縮後の読解を改善。未学習の潜在情報を渡さず、検索結果と質問・指示を復元する処理を修正。投稿者がQwen2.5-1.5Bで確認。 / Improved compressed-prompt reading on non-Inkling models by skipping untrained latent prefixes and restoring evidence and instructions. Verified by the contributor on Qwen2.5-1.5B. / 改进非 Inkling 模型压缩后的阅读，跳过未训练的潜在前缀，并恢复证据与指令。贡献者已在 Qwen2.5-1.5B 上验证。

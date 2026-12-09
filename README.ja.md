@@ -5,7 +5,7 @@
 PHOTON Rebuiltは、PHOTONの公開論文を参考にした独自実装です。  
 これは富士通の公式ではなく、“非公式”です。
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [更新履歴](CHANGELOG.md) · [クレジット](CREDITS.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [更新履歴](CHANGELOG.md) · [クレジット](CREDITS.md) · [PHOTON-Adapter](PHOTON-ADAPTER.md)
 
 PHOTON Rebuiltは、対応するGGUFテキストモデルを `.photon` に変換し、PHOTON HierGenでローカル推論を行うプロジェクトです。**Shino Engine** は、`.photon` を実行するランタイムです。元モデルの重み、階層追加重み、実行設定を一つのファイルに収録します。元の重みはバイト単位でそのまま格納します。
 
@@ -19,10 +19,12 @@ PHOTON Rebuiltは、対応するGGUFテキストモデルを `.photon` に変換
 
 これは試験版です。不具合が発生する可能性があります。
 
-現在、以下の不具合を確認しています。
+現在、以下の不具合・制約を確認しています。
 
 - 一部のモデルで変換が正常に行われず、変換後の応答品質が低下することがあります。
 - 推論エンジンの不具合により、長文読解の精度が低下することがあります。
+- **重要（α の正直な現状）: 既定の極小校正（数ステップ・合成数件）では、階層要約ベクトルに長文の内容がほぼ乗らず、凍結ベースモデルへ内容が届かないことが多いです。** 「変換するだけですぐ使える」状態では、長文の事実想起を期待しないでください。改善方針は [PHOTON-Adapter（v2 再設計）](PHOTON-ADAPTER.md) を参照。診断は `python tests/summary_ablation.py`（要約ゼロ vs 現行サイドカー）。
+- **HPC 指揮制御（実験的）:** リサーチャー型エージェントが外部スパコン上の数値シミュレーションを計画・投入・解釈します。設計 [HPC-AGENT.md](HPC-AGENT.md)、実行 `python -m hpc_agent run --backend mock`。
 
 これらの不具合を修正するプルリクエストを歓迎します。
 

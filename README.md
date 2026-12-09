@@ -5,7 +5,7 @@ Dr. Yuma Ichikawa of Fujitsu's Artificial Intelligence Research Institute grante
 PHOTON Rebuilt was independently implemented using the published PHOTON paper as a reference.  
 This is an unofficial implementation, not an official Fujitsu project.
 
-[日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Changelog](CHANGELOG.md) · [Credits](CREDITS.md)
+[日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Changelog](CHANGELOG.md) · [Credits](CREDITS.md) · [PHOTON-Adapter](PHOTON-ADAPTER.md)
 
 PHOTON Rebuilt converts compatible GGUF text models into `.photon` bundles for local inference with PHOTON HierGen. **Shino Engine** is the runtime that runs these bundles. A bundle contains the original model weights, hierarchy weights, and runtime configuration. The original weights are stored byte for byte.
 
@@ -23,6 +23,8 @@ Known issues:
 
 - The model converter may not convert some models correctly, which can reduce the quality of the model's responses.
 - Inference engine issues can reduce accuracy on long-document reading and comprehension tasks.
+- **Important (honest α status): with the default tiny calibration (a few steps on a handful of synthetic examples), hierarchy summary vectors usually do not carry long-document content into the frozen base model.** Do not expect factual long-context recall from a convert-only workflow. The improvement path is [PHOTON-Adapter (v2 redesign)](PHOTON-ADAPTER.md). Use `python tests/summary_ablation.py` to compare calibrated vs zero-summary NLL.
+- **HPC orchestration (experimental):** a researcher-style agent plans, submits, and interprets numerical simulations on external HPC. See [HPC-AGENT.md](HPC-AGENT.md); try `python -m hpc_agent run --backend mock`.
 
 Pull requests that fix these issues are welcome.
 
