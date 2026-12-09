@@ -39,6 +39,8 @@ PHOTON Rebuilt 是参考[市川佑馬博士等人的论文](https://aclanthology
 
 - [@rinderdragon0823](https://github.com/rinderdragon0823), [PR #25](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/25): vectorized training-sample packing for optional MTP calibration. / オプションのMTP校正で学習サンプルを一括処理。 / 对可选 MTP 校准的训练样本打包进行向量化。
 
+- [@toshi333a](https://github.com/toshi333a), [PR #26](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/26): experimental PHOTON-Adapter, HPC mock/dry-run tooling, and staged validation notes. / 実験用PHOTON-Adapter、HPCの模擬実行・ドライラン、段階的な検証手順。 / 实验性 PHOTON-Adapter、HPC 模拟与试运行工具及分阶段验证说明。
+
 ## 改善に使用した資料 / References used for improvements / 改进参考资料
 
 - [ゆいまる：PHOTON Rebuiltの変換器とShino Engineの解説（note）](https://note.com/humble_bobcat51/n/nfeee25dcf05b)
