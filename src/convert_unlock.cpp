@@ -1248,7 +1248,7 @@ public:
         // Its remainder is already present in the exact local window.
         int bridge = cutoff;
         for (const auto & record : records) {
-            if (!record.excluded && record.start < cutoff && cutoff <= record.end &&
+            if (!record.excluded && record.start < cutoff && cutoff < record.end &&
                 record.end - record.start <= 2 * limit &&
                 cutoff - record.start <= limit) {
                 bridge = record.start;
