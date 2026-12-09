@@ -2,6 +2,8 @@
 
 ## Unreleased / 未リリース / 尚未发布
 
+- [PR #27](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/27) HierGenの厳格なC++17ビルド互換性を修正。推論アルゴリズムは変更なし。 / Fixed strict C++17 build compatibility in HierGen. The inference algorithm is unchanged. / 修复 HierGen 在严格 C++17 模式下的构建兼容性，推理算法不变。
+
 ## α1.2.2 — 2026-12-09
 
 - [PR #26](https://github.com/kiyo2010/Fujitsu-Kozuchi-PHOTON-Rebuilt-Ver/pull/26) PHOTON-Adapterの実験とHPCの模擬実行・ドライランを追加。既存の `.photon` 変換・校正・推論は変更なし。実SlurmはCLIでは無効。長文読解の改善とAdapterのInkling対応は未確認。 / Added separate PHOTON-Adapter experiments and HPC mock/dry-run tooling. Existing `.photon` conversion, calibration, and inference are unchanged. Live Slurm is disabled in the CLI; long-context gains and Inkling adapter support are unverified. / 新增独立的 PHOTON-Adapter 实验及 HPC 模拟和试运行工具。现有 `.photon` 转换、校准和推理不变。CLI 禁用实际 Slurm 提交；尚未验证长文本阅读改进及 Adapter 对 Inkling 的支持。
